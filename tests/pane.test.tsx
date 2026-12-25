@@ -51,8 +51,9 @@ const engine = (on: On, files: Record<string, string> = {}, stored: Record<strin
   const key = (path: string) => {
     const plain = path.replaceAll('\\', '/')
 
-    // 在 Windows 上測 Mac 的路徑時，引擎會自己補上磁碟代號；真的在 Mac 上不會。
-    return world.log.startsWith('/') ? plain.replace(/^[A-Z]:/, '') : plain
+    // 引擎會照所在的系統補全路徑：Windows 幫 /Users 加上磁碟代號，Mac 和 Linux 把 C:/ 當成相對路徑、
+    // 前面接上目前的資料夾。測試兩種路徑都要能在任何系統上跑，所以把補上去的拿掉。
+    return world.log.startsWith('/') ? plain.replace(/^[A-Z]:/, '') : plain.replace(/^.*?(?=[A-Z]:\/)/, '')
   }
   const held = () => new Map(Object.entries(world.files).map(([path, text]) => [key(path), text]))
   const clock = mock.clock(on, { now: START })
