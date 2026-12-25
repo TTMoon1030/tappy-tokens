@@ -36,7 +36,7 @@ import type { Price } from './prices'
 import { tally } from './live'
 import { FACES, filmOf, robot } from './robot'
 import { ALARMS, alarmWords, drawSimple } from './simple'
-import { ACCENT, FULL, GRAY, capsule, columns, playOnce, ring, roomFor } from './shapes'
+import { ACCENT, FULL, GRAY, capsule, columns, playOnce, ring, roomFor, rowsFor } from './shapes'
 import type { Part } from './shapes'
 import { KINDS, costOf, spendOfTask, sum, tokensOf, usdOf } from './tally'
 
@@ -115,8 +115,14 @@ const swatch = ({ Text }: Ui, kind: Kind) => (
 
 const bar = ({ Box }: Ui, { Svg }: Scene, parts: readonly Part[], height: number, alt: string) => {
   if (Svg !== undefined) {
-    // 高度固定，換內容時面板才不會忽長忽短、把捲動位置拉走。
-    return <Svg source={capsule(parts, height)} alt={alt} width={FULL} height={Math.round(height * 0.62)} />
+    // 外面一定要有框撐住高度，見 shapes.ts 的 rowsFor。
+    const pixels = Math.round(height * 0.62)
+
+    return (
+      <Box flexDirection="column" minHeight={rowsFor(pixels)}>
+        <Svg source={capsule(parts, height)} alt={alt} width={FULL} height={pixels} />
+      </Box>
+    )
   }
 
   return (
@@ -352,15 +358,17 @@ const weekRing = ({ Box, Text }: Ui, scene: Scene, pace: Pace | undefined) => {
   return week !== undefined && (
     <Box flexDirection="column" alignItems="center" gap="xs" flexShrink={0}>
       {Svg !== undefined && (
-        <Svg
-          source={ring(week.percentUsed / 100, 64, PACE[pace?.level ?? 'calm'].color, {
-            ...(pace && { elapsed: pace.elapsed }),
-            isEntering: isEntering(scene),
-          })}
-          alt={`帳號本週額度已用 ${week.percentUsed}%`}
-          width={64}
-          height={64}
-        />
+        <Box flexDirection="column" minHeight={rowsFor(64)}>
+          <Svg
+            source={ring(week.percentUsed / 100, 64, PACE[pace?.level ?? 'calm'].color, {
+              ...(pace && { elapsed: pace.elapsed }),
+              isEntering: isEntering(scene),
+            })}
+            alt={`帳號本週額度已用 ${week.percentUsed}%`}
+            width={64}
+            height={64}
+          />
+        </Box>
       )}
       <Text size="caption" dimColor>
         帳號本週 {week.percentUsed}%

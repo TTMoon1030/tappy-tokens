@@ -11,8 +11,9 @@ import { PLANS, PLAN_IDS, correction, shareOn, weekFraction } from './plans'
 import { filmOf } from './robot'
 import { COLORS, CUP_PRICE, coffeeCups, dayBars, fuelGauge, meterBar, office, phaseOf, sceneOf, stageDot } from './scenery'
 import type { Slice } from './scenery'
-import { FULL, playOnce, roomFor } from './shapes'
+import { FULL, columnsFor, playOnce, roomFor, rowsFor } from './shapes'
 import { isLong } from './tidy'
+import { VERSION } from './version'
 import { freshOf, spendOfTask, sum, tokensOf } from './tally'
 
 /**
@@ -29,16 +30,31 @@ const isEntering = ({ at, look }: Scene): boolean => at - look.enteredAt < ENTRA
 const entrance = (scene: Scene, draw: (isEntering: boolean) => string): string =>
   playOnce(scene.look.enteredAt, isEntering(scene), draw)
 
-/** 一條橫條。高度固定（像素），換內容時面板才不會忽長忽短。 */
-const strip = (scene: Scene, slices: readonly Slice[], alt: string, height = 8) =>
-  scene.Svg !== undefined && (
-    <scene.Svg
-      source={entrance(scene, isNew => meterBar(slices, 14, isNew))}
-      alt={alt}
-      width={FULL}
-      height={height}
-    />
+/** 有固定大小的圖，外面套一個撐得住高度的框；為什麼一定要有框，見 shapes.ts 的 rowsFor。 */
+const framed = (
+  { Box }: Ui,
+  { Svg }: Scene,
+  { source, alt, width, height }: { source: string; alt: string; width: number; height: number },
+) =>
+  Svg !== undefined && (
+    <Box
+      flexDirection="column"
+      flexShrink={0}
+      minHeight={rowsFor(height)}
+      {...(width < FULL && { minWidth: columnsFor(width) })}
+    >
+      <Svg source={source} alt={alt} width={width} height={height} />
+    </Box>
   )
+
+/** 一條橫條，height 是像素。 */
+const strip = (ui: Ui, scene: Scene, slices: readonly Slice[], alt: string, height = 8) =>
+  framed(ui, scene, {
+    source: entrance(scene, isNew => meterBar(slices, 14, isNew)),
+    alt,
+    width: FULL,
+    height,
+  })
 
 /** 整欄寬的圖，先佔好位置。ratio 是高除以寬。 */
 const roomy = ({ Box }: Ui, { columns }: Scene, ratio: number, picture: unknown) => (
@@ -137,8 +153,9 @@ const FRESH = COLORS.CORAL
 const REREAD = '#93a1b3'
 
 /** 一條用量：前段是新內容，後段是重讀前文。 */
-const split = (scene: Scene, fresh: number, tokens: number, most: number, height: number) =>
+const split = (ui: Ui, scene: Scene, fresh: number, tokens: number, most: number, height: number) =>
   strip(
+    ui,
     scene,
     [
       { share: fresh / Math.max(1, most), color: FRESH },
@@ -251,7 +268,7 @@ const doing = (row: LiveRow): string =>
 /** 一隻看全部：別的對話現在的樣子，等你的排最前面。 */
 const crowd = (ui: Ui, scene: Scene) => {
   const { Box, Button, Text } = ui
-  const { Svg, look, others } = scene
+  const { look, others } = scene
 
   if (others.length === 0) {
     return undefined
@@ -269,16 +286,12 @@ const crowd = (ui: Ui, scene: Scene) => {
     </Box>,
     others.slice(0, 8).map(row => (
       <Box key={`live-row-${row.id}`} gap="sm" alignItems="center">
-        {Svg !== undefined && (
-          <Box flexShrink={0}>
-            <Svg
-              source={badge(filmOf({ ...row, left: undefined }))}
-              alt={doing(row)}
-              width={40}
-              height={40}
-            />
-          </Box>
-        )}
+        {framed(ui, scene, {
+        source: badge(filmOf({ ...row, left: undefined })),
+        alt: doing(row),
+        width: 40,
+        height: 40,
+      })}
         <Box flexDirection="column" flexGrow={1} flexShrink={1}>
           <Button
             key={`live-${row.id}`}
@@ -311,7 +324,7 @@ const crowd = (ui: Ui, scene: Scene) => {
 /** 額度錶：這週的額度還剩多少。 */
 const fuel = (ui: Ui, scene: Scene) => {
   const { Box, Text } = ui
-  const { Svg, week, at } = scene
+  const { week, at } = scene
 
   if (week === undefined) {
     return undefined
@@ -322,16 +335,12 @@ const fuel = (ui: Ui, scene: Scene) => {
   return card(
     ui,
     <Box gap="md" alignItems="center">
-      {Svg !== undefined && (
-        <Box flexShrink={0}>
-          <Svg
-            source={entrance(scene, isNew => fuelGauge(left / 100, isNew))}
-            alt={`額度錶：本週額度還剩 ${left}%`}
-            width={148}
-            height={85}
-          />
-        </Box>
-      )}
+      {framed(ui, scene, {
+        source: entrance(scene, isNew => fuelGauge(left / 100, isNew)),
+        alt: `額度錶：本週額度還剩 ${left}%`,
+        width: 148,
+        height: 85,
+      })}
       <Box flexDirection="column" flexShrink={1} gap={0.25}>
         <Text size="caption" dimColor>
           這週的 Claude 額度
@@ -348,7 +357,7 @@ const fuel = (ui: Ui, scene: Scene) => {
 /** 今天用了多少，等於幾杯大冰美。 */
 const coffee = (ui: Ui, scene: Scene, past: Past) => {
   const { Box, Text } = ui
-  const { Svg, look } = scene
+  const { look } = scene
   const cups = cupsOf(past.today.usd, look)
   const shown = Math.max(1, Math.min(5, Math.ceil(cups)))
 
@@ -367,14 +376,12 @@ const coffee = (ui: Ui, scene: Scene, past: Past) => {
         </Text>
         <Text size="footnote">{inCoffee(cups)}</Text>
       </Box>
-      {Svg !== undefined && (
-        <Svg
-          source={entrance(scene, isNew => coffeeCups(cups, isNew))}
-          alt={inCoffee(cups)}
-          width={shown * 42}
-          height={59}
-        />
-      )}
+      {framed(ui, scene, {
+        source: entrance(scene, isNew => coffeeCups(cups, isNew)),
+        alt: inCoffee(cups),
+        width: shown * 42,
+        height: 59,
+      })}
     </Box>,
     <Text size="caption" dimColor>
       一杯大冰美算 {CUP_PRICE} 元。
@@ -510,7 +517,7 @@ const planFit = (ui: Ui, scene: Scene, share: number, basis: string) => {
               {words} · 用掉 {percent(there)}
             </Text>
           </Box>
-          {strip(scene, [{ share: Math.min(1, there), color }], `${PLANS[plan].name} ${percent(there)}`)}
+          {strip(ui, scene, [{ share: Math.min(1, there), color }], `${PLANS[plan].name} ${percent(there)}`)}
         </Box>
       )
     }),
@@ -538,7 +545,7 @@ const weekRow = (ui: Ui, scene: Scene, row: WeekRow, whole: number, most: number
           {count(row.tokens)}
         </Text>
       </Box>
-      {split(scene, row.fresh, row.tokens, most, 6)}
+      {split(ui, scene, row.fresh, row.tokens, most, 6)}
       <Box justifyContent="space-between" gap="sm">
         <Text size="caption" dimColor wrap="truncate-end">
           {row.ids.length > 1 ? `跑了 ${row.ids.length} 次` : `${row.count} 件事`} · {row.folder}
@@ -592,7 +599,7 @@ const whoSpent = (ui: Ui, scene: Scene, week: ThisWeek) => {
             {percent(share / whole)} · {money(usd, look)}
           </Text>
         </Box>
-        {strip(scene, [{ share: share / whole, color: FRESH }], `${name} ${percent(share / whole)}`)}
+        {strip(ui, scene, [{ share: share / whole, color: FRESH }], `${name} ${percent(share / whole)}`)}
       </Box>
     )),
     tip !== undefined && <Text size="caption">{tip}</Text>,
@@ -670,7 +677,7 @@ const weekTab = (ui: Ui, scene: Scene) => {
         <Text size="title" weight="bold" tabular>
           {count(total.tokens)} token
         </Text>
-        {split(scene, total.fresh, total.tokens, total.tokens, 11)}
+        {split(ui, scene, total.fresh, total.tokens, total.tokens, 11)}
         {legend(ui, total.fresh, total.tokens)}
         <Text size="footnote">
           {rows.length} 個對話 · {money(total.usd, look)} · {inCoffee(cupsOf(total.usd, look))}
@@ -690,6 +697,7 @@ const weekTab = (ui: Ui, scene: Scene) => {
           ui,
           <Text weight="semibold">帳號額度用在哪</Text>,
           strip(
+            ui,
             scene,
             [
               { share: Math.min(total.share, week.percentUsed / 100), color: FRESH },
@@ -764,21 +772,16 @@ const stageRow = (
   { index, whole, isCurrent }: { index: number; whole: number; isCurrent: boolean },
 ) => {
   const { Box, Text } = ui
-  const { Svg } = scene
   const tokens = tokensOf(stage.spend)
 
   return (
     <Box key={`stage-${index}`} gap="sm">
-      {Svg !== undefined && (
-        <Box flexShrink={0}>
-          <Svg
-            source={stageDot(index + 1, isCurrent)}
-            alt={isCurrent ? '進行中' : `第 ${index + 1} 段`}
-            width={24}
-            height={24}
-          />
-        </Box>
-      )}
+      {framed(ui, scene, {
+        source: stageDot(index + 1, isCurrent),
+        alt: isCurrent ? '進行中' : `第 ${index + 1} 段`,
+        width: 24,
+        height: 24,
+      })}
       <Box flexDirection="column" flexGrow={1} flexShrink={1} gap={0.25}>
         <Box justifyContent="space-between" gap="sm">
           <Text size="footnote" weight={isCurrent ? 'semibold' : 'medium'}>
@@ -788,7 +791,7 @@ const stageRow = (
             {count(tokens)}
           </Text>
         </Box>
-        {split(scene, freshOf(stage.spend), tokens, whole, 5)}
+        {split(ui, scene, freshOf(stage.spend), tokens, whole, 5)}
         <Text size="caption" dimColor>
           {isCurrent && '進行中 · '}
           {stage.steps} 步 · 佔這件事 {percent(tokens / Math.max(1, whole))}
@@ -869,7 +872,7 @@ const thing = (ui: Ui, scene: Scene, raw: Task, isOpen: boolean, most: number) =
           {count(total.tokens)}
         </Text>
       </Box>
-      {split(scene, total.fresh, total.tokens, most, 7)}
+      {split(ui, scene, total.fresh, total.tokens, most, 7)}
       <Box justifyContent="space-between" gap="sm">
         <Text size="caption" dimColor wrap="truncate-end">
           {when(raw.startedAt, at)} · {raw.runningSince === null ? `花 ${spent}` : '進行中'}
@@ -900,6 +903,7 @@ const fullness = (ui: Ui, scene: Scene) => {
     ui,
     <Text weight="semibold">這個對話有多長</Text>,
     strip(
+      ui,
       scene,
       [{ share: Math.min(1, share), color: isCrowded ? COLORS.WARM : COLORS.GOOD }],
       `裝了 ${percent(share)}`,
@@ -943,7 +947,7 @@ const oneConversation = (ui: Ui, scene: Scene, { title, tasks }: Viewed, isCurre
         <Text size="title" weight="bold" tabular>
           {count(all.tokens)} token
         </Text>
-        {split(scene, all.fresh, all.tokens, all.tokens, 11)}
+        {split(ui, scene, all.fresh, all.tokens, all.tokens, 11)}
         {legend(ui, all.fresh, all.tokens)}
         <Text size="footnote">
           {look.isPaygo !== true && `佔一週額度 ${percent(all.share)} · `}
@@ -1042,6 +1046,9 @@ const setupTab = (ui: Ui, scene: Scene) => {
         expertButton(ui, scene),
         '四種 token 的明細、每個模型的單價、匯率和換算方式都在完整數據裡，隨時可以切回來。',
       )}
+      <Text size="caption" dimColor>
+        踢踢 {VERSION}。更新後要開新對話才會換成新版。
+      </Text>
     </Box>
   )
 }

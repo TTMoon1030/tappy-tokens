@@ -1026,7 +1026,7 @@ const opened = async ($: Engine, tab: 'talk' | 'past') => {
   return ui
 }
 
-test('換圖時面板不會變短：整欄寬的圖都有固定高度，或先佔好位置', async ($, on) => {
+test('往下滑不會被拉回去：每張圖外面都有撐住高度的框', async ($, on) => {
   const { world } = engine(on, {}, { settings: { plan: 'ultra' } })
   world.week = 10
   await start($)
@@ -1034,12 +1034,28 @@ test('換圖時面板不會變短：整欄寬的圖都有固定高度，或先�
   const ui = await $.ui.mount({ ...pane(), surface: 'desktop' })
   const stage = async () => (await ui.findAll({ type: 'Svg' })).find(svg => String(svg.props['source']).includes('height="250"'))
 
+  // app 更新時會把圖抽走再放回，抽走的瞬間要有框撐住，不然上面的內容變矮、捲動位置就一路滑回頂端。
+  const isFramed = async () => {
+    const pictures = await ui.findAll({ type: 'Svg' })
+    const frames = (await ui.findAll({ type: 'Box' })).filter(box => Number(box.props['minHeight']) > 0)
+    expect(pictures.length).toBeGreaterThan(0)
+    expect(frames).toHaveLength(pictures.length)
+  }
+
   for (const tab of ['now', 'talk', 'past'] as const) {
     await ui.press({ key: `tab-${tab}` })
-    const loose = (await ui.findAll({ type: 'Svg' })).filter(svg => svg.props['height'] === undefined)
-    const held = (await ui.findAll({ type: 'Box' })).filter(box => Number(box.props['minHeight']) > 3)
-    expect(loose.length).toBeLessThanOrEqual(held.length)
+    await isFramed()
   }
+
+  await ui.press({ key: 'tab-settings' })
+  await ui.press({ key: 'mode' })
+
+  for (const tab of ['now', 'past'] as const) {
+    await ui.press({ key: `tab-${tab}` })
+    await isFramed()
+  }
+
+  await ui.press({ key: 'mode' })
 
   // 換一個動作，工作台的圖和替代文字都不變，app 才會沿用同一張。
   await ui.press({ key: 'tab-now' })

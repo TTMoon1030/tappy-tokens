@@ -138,8 +138,14 @@ export const playOnce = (
 export const FULL = 1200
 
 /**
- * 整欄寬的圖要先佔多高（行）。圖換掉的那一瞬間沒有高度，先佔住位置，面板才不會變短、把捲動位置拉走。
- * 一欄的寬大約是一行高的 0.37 倍，抓得比實際小一點，才不會多出空白。
+ * 圖外面的框要多高（行）、多寬（欄）。
+ * Claude 在做事時，app 每次更新都會先把圖從舊畫面抽走、再放進新畫面。抽走的瞬間圖沒有高度，
+ * 上方的內容變矮，捲動位置就被往上推；而捲動又會引起更新，於是一路滑回頂端。框撐住高度就不會。
+ * 所以框一定要比圖高：一行最少 17 像素，拿它來換算只會多出一點點空白。
  */
+export const rowsFor = (pixels: number): number => Math.ceil((pixels / 17) * 100) / 100
+export const columnsFor = (pixels: number): number => Math.ceil((pixels / 7) * 10) / 10
+
+/** 整欄寬的圖的框。一欄的寬大約是一行高的 0.37 到 0.4 倍，抓 0.42 才一定夠高。 */
 export const roomFor = (columns: number, ratio: number): number =>
-  Math.round(columns * 0.37 * ratio * 10) / 10
+  Math.ceil((columns + 1) * 0.42 * ratio * 10) / 10
