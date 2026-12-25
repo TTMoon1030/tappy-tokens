@@ -62,7 +62,7 @@ const SPIN = '.s{animation:s 1s linear infinite}@keyframes s{to{transform:rotate
 
 /** 小幫手：兩顆小小的頭，趴在鍵盤上幫忙敲。 */
 const mini = (cx: number, name: string): string =>
-  `<g class="${name}"><circle cx="${cx}" cy="29.4" r="5.8" fill="url(#g)" stroke="#fff" stroke-width="1.1"/><ellipse cx="${cx - 1.7}" cy="26" rx="2.2" ry="1" fill="#fff" opacity=".6"/>${[-2, 2].map(x => `<ellipse cx="${cx + x}" cy="29.6" rx="1.1" ry="1.8" fill="#fff"/>`).join('')}</g>`
+  `<g class="${name}"><circle cx="${cx}" cy="30.4" r="4.9" fill="url(#g)" stroke="#fff" stroke-width="1"/><ellipse cx="${cx - 1.4}" cy="27.6" rx="1.9" ry=".8" fill="#fff" opacity=".6"/>${[-1.7, 1.7].map(x => `<ellipse cx="${cx + x}" cy="30.7" rx="1" ry="1.6" fill="#fff"/>`).join('')}</g>`
 
 /** 一隻手：小圓球加一圈暗邊，才不會跟臉糊在一起。 */
 const hand = ([x, y]: Point, name: string): string =>
@@ -111,11 +111,11 @@ const LOOKS: Readonly<Record<Film, Look>> = {
     move: `${slow(3.2)}.e{animation:e .9s ease-in-out infinite alternate}@keyframes e{from{transform:translateX(-3px)}to{transform:translateX(3px)}}`,
   },
   write: TYPING,
-  team: { face: rings, hands: null, top: mini(9, 'y') + mini(31, 'z'), move: SPIN + FAST },
+  team: { face: rings, hands: null, top: mini(6.6, 'y') + mini(33.4, 'z'), move: SPIN + FAST },
   wait: {
     face: eyes(2.9, 5.6, [0, -1]),
     // 一隻手舉起來揮，另一隻停在鍵盤上。
-    hands: [[4.8, 14], KEYS[0]],
+    hands: [[6.4, 13], KEYS[0]],
     top: `<circle cx="32" cy="31.6" r="7" fill="url(#r)" stroke="#fff" stroke-width="1.2"/><path d="M32 28.2V32" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/><circle cx="32" cy="35.2" r="1.3" fill="#fff"/>`,
     move: '.y{animation:y .32s ease-in-out infinite alternate}@keyframes y{from{transform:translate(-1.4px,1.2px)}to{transform:translate(1.6px,-1.8px)}}.h{animation:k .64s ease-in-out infinite alternate}@keyframes k{from{transform:rotate(-2deg)}to{transform:rotate(2deg)}}',
   },
@@ -128,6 +128,8 @@ const LOOKS: Readonly<Record<Film, Look>> = {
     face: lines(3, 'M10.5 16.5l5.5 3.5-5.5 3.5', 'M29.5 16.5l-5.5 3.5 5.5 3.5'),
     // 兩隻手抱著臉。
     hands: [[5.6, 25], [34.4, 25]],
+    // 搖頭幾下就停。
+    move: '.h,.y,.z{animation:k .16s ease-in-out 10 alternate}@keyframes k{from{transform:translateX(-.8px)}to{transform:translateX(.8px)}}',
   },
   sleep: { face: `<g opacity=".85">${arcs(4.5, 20)}</g>` },
 }
