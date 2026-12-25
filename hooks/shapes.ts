@@ -44,7 +44,7 @@ export const capsule = (parts: readonly Part[], height: number): string => {
   })
 
   return [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${height}" viewBox="0 0 ${WIDTH} ${height}">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${height}" viewBox="0 0 ${WIDTH} ${height}" preserveAspectRatio="none">`,
     `<path d="${segment(0, WIDTH, height, true, true)}" fill="${GRAY}" fill-opacity="0.18"/>`,
     ...drawn,
     '</svg>',
@@ -101,3 +101,45 @@ export const ring = (
     '</svg>',
   ].join('')
 }
+
+/** 進場時畫過的圖：靜止的樣子對到會動的那一張。 */
+const played = new Map<string, string>()
+let playedAt = 0
+
+/**
+ * 只在剛打開時播一次的進場動畫。
+ * 播完以後，內容沒變就繼續用同一張圖：app 只要看到圖變了就整張換掉，換的那一瞬間高度是 0，
+ * 面板會突然變短，正在往下滑的人就被拉回上面。
+ * @param enteredAt 什麼時候打開這一頁的；換頁就重新開始記。
+ */
+export const playOnce = (
+  enteredAt: number,
+  isEntering: boolean,
+  draw: (isEntering: boolean) => string,
+): string => {
+  if (enteredAt !== playedAt) {
+    played.clear()
+    playedAt = enteredAt
+  }
+
+  const still = draw(false)
+
+  if (!isEntering) {
+    return played.get(still) ?? still
+  }
+
+  const moving = draw(true)
+  played.set(still, moving)
+
+  return moving
+}
+
+/** 橫條用的寬度：比面板寬就會自動縮成整欄寬。 */
+export const FULL = 1200
+
+/**
+ * 整欄寬的圖要先佔多高（行）。圖換掉的那一瞬間沒有高度，先佔住位置，面板才不會變短、把捲動位置拉走。
+ * 一欄的寬大約是一行高的 0.37 倍，抓得比實際小一點，才不會多出空白。
+ */
+export const roomFor = (columns: number, ratio: number): number =>
+  Math.round(columns * 0.37 * ratio * 10) / 10

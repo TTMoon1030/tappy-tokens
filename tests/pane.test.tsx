@@ -1004,10 +1004,18 @@ test('平常的版本看得到 token：首頁、這個對話、本週，四種�
   const art = async () => (await ui.findAll({ type: 'Svg' })).map(svg => String(svg.props['source']))
   await ui.press({ key: 'tab-now' })
   expect((await art()).filter(one => one.includes('animation:n ') || one.includes('animation:u0'))).toHaveLength(2)
+  const drawn = await art()
   await clock.advance(4000)
   await $.turn.start({ turnId: 't2', text: '第二件事' })
-  expect((await art()).filter(one => one.includes('animation:n ') || one.includes('animation:u0'))).toHaveLength(0)
+  // 播完以後內容沒變的圖要一模一樣：app 看到圖變了會整張重載，正在往下滑的人就被拉回上面。
+  expect((await art()).filter(one => one.includes('animation:n ') || one.includes('animation:u0'))).toEqual(
+    drawn.filter(one => one.includes('animation:n ') || one.includes('animation:u0')),
+  )
   expect((await art()).some(one => one.includes('animation:t 1440ms'))).toBe(true)
+  // 內容變了就直接換成靜止的，不重播。
+  world.week = 9
+  await ask($, world, '第三件事', 5_000_000, 't3')
+  expect((await art()).filter(one => one.includes('animation:n '))).toHaveLength(0)
   await ui.unmount()
 })
 
@@ -1017,6 +1025,34 @@ const opened = async ($: Engine, tab: 'talk' | 'past') => {
 
   return ui
 }
+
+test('換圖時面板不會變短：整欄寬的圖都有固定高度，或先佔好位置', async ($, on) => {
+  const { world } = engine(on, {}, { settings: { plan: 'ultra' } })
+  world.week = 10
+  await start($)
+  await ask($, world, '第一件事', 500_000, 't1')
+  const ui = await $.ui.mount({ ...pane(), surface: 'desktop' })
+  const stage = async () => (await ui.findAll({ type: 'Svg' })).find(svg => String(svg.props['source']).includes('height="250"'))
+
+  for (const tab of ['now', 'talk', 'past'] as const) {
+    await ui.press({ key: `tab-${tab}` })
+    const loose = (await ui.findAll({ type: 'Svg' })).filter(svg => svg.props['height'] === undefined)
+    const held = (await ui.findAll({ type: 'Box' })).filter(box => Number(box.props['minHeight']) > 3)
+    expect(loose.length).toBeLessThanOrEqual(held.length)
+  }
+
+  // 換一個動作，工作台的圖和替代文字都不變，app 才會沿用同一張。
+  await ui.press({ key: 'tab-now' })
+  await $.turn.start({ turnId: 't2', text: '第二件事' })
+  world.tools = ['Bash']
+  await step($, world, 1000, 't2')
+  const before = await stage()
+  world.tools = ['Write']
+  await step($, world, 1000, 't2')
+  const after = await stage()
+  expect([after?.props['source'], after?.props['alt']]).toEqual([before?.props['source'], before?.props['alt']])
+  await ui.unmount()
+})
 
 const savedStages = (world: World) =>
   JSON.parse(world.files[SAVED] ?? '{}').tasks.map((task: { stages: { name: string; steps: number; spend: { output: { tokens: number } } }[] }) =>

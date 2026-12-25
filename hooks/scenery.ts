@@ -352,7 +352,8 @@ export const meterBar = (slices: readonly Slice[], height: number, isEntering: b
     return `<rect x="${from.toFixed(1)}" width="${Math.max(0, share * 600).toFixed(1)}" height="${height}" fill="${color}"/>`
   })
 
-  return `${open(600, height)}<style>${isEntering ? moving('.m{animation:m .8s cubic-bezier(.2,.8,.2,1) backwards}') : ''}@keyframes m{from{transform:scaleX(0)}}</style><clipPath id="c"><rect width="600" height="${height}" rx="${height / 2}"/></clipPath><g clip-path="url(#c)"><rect width="600" height="${height}" fill="${GRAY}" fill-opacity=".2"/><g class="m">${parts.join('')}</g></g></svg>`
+  // 高度由外面固定，寬度跟著面板拉長。
+  return `${open(600, height).replace('>', ' preserveAspectRatio="none">')}<style>${isEntering ? moving('.m{animation:m .8s cubic-bezier(.2,.8,.2,1) backwards}') : ''}@keyframes m{from{transform:scaleX(0)}}</style><clipPath id="c"><rect width="600" height="${height}" rx="${height / 2}"/></clipPath><g clip-path="url(#c)"><rect width="600" height="${height}" fill="${GRAY}" fill-opacity=".2"/><g class="m">${parts.join('')}</g></g></svg>`
 }
 
 // ---- 階段的圓點 ----

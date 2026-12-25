@@ -10,6 +10,8 @@ import { picker } from './pane'
 import { PLANS, PLAN_IDS, correction, shareOn, weekFraction } from './plans'
 import { filmOf } from './robot'
 import { COLORS, CUP_PRICE, coffeeCups, dayBars, fuelGauge, meterBar, office, phaseOf, sceneOf, stageDot } from './scenery'
+import type { Slice } from './scenery'
+import { FULL, playOnce, roomFor } from './shapes'
 import { isLong } from './tidy'
 import { freshOf, spendOfTask, sum, tokensOf } from './tally'
 
@@ -22,6 +24,28 @@ import { freshOf, spendOfTask, sum, tokensOf } from './tally'
 const ENTRANCE = 2800
 
 const isEntering = ({ at, look }: Scene): boolean => at - look.enteredAt < ENTRANCE
+
+/** 帶進場動畫的圖。 */
+const entrance = (scene: Scene, draw: (isEntering: boolean) => string): string =>
+  playOnce(scene.look.enteredAt, isEntering(scene), draw)
+
+/** 一條橫條。高度固定（像素），換內容時面板才不會忽長忽短。 */
+const strip = (scene: Scene, slices: readonly Slice[], alt: string, height = 8) =>
+  scene.Svg !== undefined && (
+    <scene.Svg
+      source={entrance(scene, isNew => meterBar(slices, 14, isNew))}
+      alt={alt}
+      width={FULL}
+      height={height}
+    />
+  )
+
+/** 整欄寬的圖，先佔好位置。ratio 是高除以寬。 */
+const roomy = ({ Box }: Ui, { columns }: Scene, ratio: number, picture: unknown) => (
+  <Box flexDirection="column" minHeight={roomFor(columns, ratio)}>
+    {picture as never}
+  </Box>
+)
 
 const card = ({ Box }: Ui, ...children: unknown[]) => (
   <Box
@@ -113,25 +137,15 @@ const FRESH = COLORS.CORAL
 const REREAD = '#93a1b3'
 
 /** 一條用量：前段是新內容，後段是重讀前文。 */
-const split = (
-  { Svg, ...scene }: Scene,
-  fresh: number,
-  tokens: number,
-  most: number,
-  height: number,
-) =>
-  Svg !== undefined && (
-    <Svg
-      source={meterBar(
-        [
-          { share: fresh / Math.max(1, most), color: FRESH },
-          { share: (tokens - fresh) / Math.max(1, most), color: REREAD },
-        ],
-        height,
-        isEntering({ Svg, ...scene }),
-      )}
-      alt={`新內容 ${count(fresh)}，重讀前文 ${count(tokens - fresh)} token`}
-    />
+const split = (scene: Scene, fresh: number, tokens: number, most: number, height: number) =>
+  strip(
+    scene,
+    [
+      { share: fresh / Math.max(1, most), color: FRESH },
+      { share: (tokens - fresh) / Math.max(1, most), color: REREAD },
+    ],
+    `新內容 ${count(fresh)}，重讀前文 ${count(tokens - fresh)} token`,
+    height,
   )
 
 const legend = ({ Box, Text }: Ui, fresh: number, tokens: number) => (
@@ -178,9 +192,14 @@ const trip = (ui: Ui, scene: Scene) => {
 
   return (
     <Box flexDirection="column" gap="sm">
-      {Svg !== undefined && (
-        <Svg source={office(sceneOf(mood.kind), phaseOf(scene.at))} alt={`踢踢：${words}`} />
-      )}
+      {Svg !== undefined &&
+        // 替代文字不寫正在做什麼：底下已經有字，而且文字一變，app 就會把整張圖重載。
+        roomy(
+          ui,
+          scene,
+          250 / 600,
+          <Svg source={office(sceneOf(mood.kind), phaseOf(scene.at))} alt="踢踢的工作台" />,
+        )}
       <Box flexDirection="column" gap={0.25}>
         <Text size="heading" weight="semibold" {...(mood.kind === 'wait' && { color: COLORS.HOT })}>
           {words}
@@ -306,7 +325,7 @@ const fuel = (ui: Ui, scene: Scene) => {
       {Svg !== undefined && (
         <Box flexShrink={0}>
           <Svg
-            source={fuelGauge(left / 100, isEntering(scene))}
+            source={entrance(scene, isNew => fuelGauge(left / 100, isNew))}
             alt={`額度錶：本週額度還剩 ${left}%`}
             width={148}
             height={85}
@@ -350,7 +369,7 @@ const coffee = (ui: Ui, scene: Scene, past: Past) => {
       </Box>
       {Svg !== undefined && (
         <Svg
-          source={coffeeCups(cups, isEntering(scene))}
+          source={entrance(scene, isNew => coffeeCups(cups, isNew))}
           alt={inCoffee(cups)}
           width={shown * 42}
           height={59}
@@ -470,7 +489,7 @@ const fitWords = (there: number): string =>
 
 const planFit = (ui: Ui, scene: Scene, share: number, basis: string) => {
   const { Box, Text } = ui
-  const { Svg, look } = scene
+  const { look } = scene
 
   return card(
     ui,
@@ -491,12 +510,7 @@ const planFit = (ui: Ui, scene: Scene, share: number, basis: string) => {
               {words} · 用掉 {percent(there)}
             </Text>
           </Box>
-          {Svg !== undefined && (
-            <Svg
-              source={meterBar([{ share: Math.min(1, there), color }], 14, isEntering(scene))}
-              alt={`${PLANS[plan].name} ${percent(there)}`}
-            />
-          )}
+          {strip(scene, [{ share: Math.min(1, there), color }], `${PLANS[plan].name} ${percent(there)}`)}
         </Box>
       )
     }),
@@ -524,7 +538,7 @@ const weekRow = (ui: Ui, scene: Scene, row: WeekRow, whole: number, most: number
           {count(row.tokens)}
         </Text>
       </Box>
-      {split(scene, row.fresh, row.tokens, most, 10)}
+      {split(scene, row.fresh, row.tokens, most, 6)}
       <Box justifyContent="space-between" gap="sm">
         <Text size="caption" dimColor wrap="truncate-end">
           {row.ids.length > 1 ? `跑了 ${row.ids.length} 次` : `${row.count} 件事`} · {row.folder}
@@ -553,7 +567,7 @@ export const helperTip = ({ total, helpers, saving }: ThisWeek): string | undefi
 /** 用量花在哪：你和 Claude 的對話，還是它派出去的小幫手。 */
 const whoSpent = (ui: Ui, scene: Scene, week: ThisWeek) => {
   const { Box, Text } = ui
-  const { Svg, look } = scene
+  const { look } = scene
   const { total, helpers } = week
   const whole = Math.max(total.share, 1e-9)
   const tip = helperTip(week)
@@ -578,12 +592,7 @@ const whoSpent = (ui: Ui, scene: Scene, week: ThisWeek) => {
             {percent(share / whole)} · {money(usd, look)}
           </Text>
         </Box>
-        {Svg !== undefined && (
-          <Svg
-            source={meterBar([{ share: share / whole, color: FRESH }], 14, isEntering(scene))}
-            alt={`${name} ${percent(share / whole)}`}
-          />
-        )}
+        {strip(scene, [{ share: share / whole, color: FRESH }], `${name} ${percent(share / whole)}`)}
       </Box>
     )),
     tip !== undefined && <Text size="caption">{tip}</Text>,
@@ -661,7 +670,7 @@ const weekTab = (ui: Ui, scene: Scene) => {
         <Text size="title" weight="bold" tabular>
           {count(total.tokens)} token
         </Text>
-        {split(scene, total.fresh, total.tokens, total.tokens, 18)}
+        {split(scene, total.fresh, total.tokens, total.tokens, 11)}
         {legend(ui, total.fresh, total.tokens)}
         <Text size="footnote">
           {rows.length} 個對話 · {money(total.usd, look)} · {inCoffee(cupsOf(total.usd, look))}
@@ -680,18 +689,13 @@ const weekTab = (ui: Ui, scene: Scene) => {
         card(
           ui,
           <Text weight="semibold">帳號額度用在哪</Text>,
-          Svg !== undefined && (
-            <Svg
-              source={meterBar(
-                [
-                  { share: Math.min(total.share, week.percentUsed / 100), color: FRESH },
-                  { share: Math.max(0, elsewhere), color: COLORS.GRAY },
-                ],
-                14,
-                isEntering(scene),
-              )}
-              alt={`帳號本週已用 ${week.percentUsed}%`}
-            />
+          strip(
+            scene,
+            [
+              { share: Math.min(total.share, week.percentUsed / 100), color: FRESH },
+              { share: Math.max(0, elsewhere), color: COLORS.GRAY },
+            ],
+            `帳號本週已用 ${week.percentUsed}%`,
           ),
           <Text size="footnote">
             帳號已用 {week.percentUsed}%，
@@ -711,10 +715,15 @@ const weekTab = (ui: Ui, scene: Scene) => {
               最多 {count(Math.max(0, ...last.map(day => day.tokens)))} token
             </Text>
           </Box>
-          <Svg
-            source={dayBars(last, isEntering(scene), !isPast)}
-            alt={`每天：${last.map(day => count(day.tokens)).join('、')} token`}
-          />
+          {roomy(
+            ui,
+            scene,
+            196 / 600,
+            <Svg
+              source={entrance(scene, isNew => dayBars(last, isNew, !isPast))}
+              alt={`每天：${last.map(day => count(day.tokens)).join('、')} token`}
+            />,
+          )}
         </Box>
       )}
       <Box flexDirection="column" gap="md">
@@ -779,7 +788,7 @@ const stageRow = (
             {count(tokens)}
           </Text>
         </Box>
-        {split(scene, freshOf(stage.spend), tokens, whole, 8)}
+        {split(scene, freshOf(stage.spend), tokens, whole, 5)}
         <Text size="caption" dimColor>
           {isCurrent && '進行中 · '}
           {stage.steps} 步 · 佔這件事 {percent(tokens / Math.max(1, whole))}
@@ -860,7 +869,7 @@ const thing = (ui: Ui, scene: Scene, raw: Task, isOpen: boolean, most: number) =
           {count(total.tokens)}
         </Text>
       </Box>
-      {split(scene, total.fresh, total.tokens, most, 11)}
+      {split(scene, total.fresh, total.tokens, most, 7)}
       <Box justifyContent="space-between" gap="sm">
         <Text size="caption" dimColor wrap="truncate-end">
           {when(raw.startedAt, at)} · {raw.runningSince === null ? `花 ${spent}` : '進行中'}
@@ -878,7 +887,7 @@ const thing = (ui: Ui, scene: Scene, raw: Task, isOpen: boolean, most: number) =
 /** 這個對話現在有多滿：每走一步，至少要重讀這麼多。 */
 const fullness = (ui: Ui, scene: Scene) => {
   const { Text } = ui
-  const { Svg, context } = scene
+  const { context } = scene
 
   if (context.tokens === undefined || context.window <= 1) {
     return undefined
@@ -890,11 +899,10 @@ const fullness = (ui: Ui, scene: Scene) => {
   return card(
     ui,
     <Text weight="semibold">這個對話有多長</Text>,
-    Svg !== undefined && (
-      <Svg
-        source={meterBar([{ share: Math.min(1, share), color: isCrowded ? COLORS.WARM : COLORS.GOOD }], 14, isEntering(scene))}
-        alt={`裝了 ${percent(share)}`}
-      />
+    strip(
+      scene,
+      [{ share: Math.min(1, share), color: isCrowded ? COLORS.WARM : COLORS.GOOD }],
+      `裝了 ${percent(share)}`,
     ),
     <Text size="footnote">
       裝了 {count(context.tokens)}，上限 {count(context.window)} token
@@ -935,7 +943,7 @@ const oneConversation = (ui: Ui, scene: Scene, { title, tasks }: Viewed, isCurre
         <Text size="title" weight="bold" tabular>
           {count(all.tokens)} token
         </Text>
-        {split(scene, all.fresh, all.tokens, all.tokens, 18)}
+        {split(scene, all.fresh, all.tokens, all.tokens, 11)}
         {legend(ui, all.fresh, all.tokens)}
         <Text size="footnote">
           {look.isPaygo !== true && `佔一週額度 ${percent(all.share)} · `}

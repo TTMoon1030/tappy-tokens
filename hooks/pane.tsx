@@ -36,7 +36,7 @@ import type { Price } from './prices'
 import { tally } from './live'
 import { FACES, filmOf, robot } from './robot'
 import { ALARMS, alarmWords, drawSimple } from './simple'
-import { ACCENT, GRAY, capsule, columns, ring } from './shapes'
+import { ACCENT, FULL, GRAY, capsule, columns, playOnce, ring, roomFor } from './shapes'
 import type { Part } from './shapes'
 import { KINDS, costOf, spendOfTask, sum, tokensOf, usdOf } from './tally'
 
@@ -115,7 +115,8 @@ const swatch = ({ Text }: Ui, kind: Kind) => (
 
 const bar = ({ Box }: Ui, { Svg }: Scene, parts: readonly Part[], height: number, alt: string) => {
   if (Svg !== undefined) {
-    return <Svg source={capsule(parts, height)} alt={alt} />
+    // 高度固定，換內容時面板才不會忽長忽短、把捲動位置拉走。
+    return <Svg source={capsule(parts, height)} alt={alt} width={FULL} height={Math.round(height * 0.62)} />
   }
 
   return (
@@ -502,10 +503,12 @@ const dailyChart = ({ Box, Text }: Ui, scene: Scene, days: Past['days']) => {
       {Svg === undefined ? (
         <Text>{values.map(usd => BLOCKS[height(usd)]).join('')}</Text>
       ) : (
-        <Svg
-          source={columns(values, 110, isEntering(scene))}
-          alt={`最近 14 天每天的用量：${days.map(day => `${dayOf(day.at)} ${money(day.usd, look)}`).join('、')}`}
-        />
+        <Box flexDirection="column" minHeight={roomFor(scene.columns, 110 / 600)}>
+          <Svg
+            source={playOnce(look.enteredAt, isEntering(scene), isNew => columns(values, 110, isNew))}
+            alt={`最近 14 天每天的用量：${days.map(day => `${dayOf(day.at)} ${money(day.usd, look)}`).join('、')}`}
+          />
+        </Box>
       )}
       <Box justifyContent="space-between">
         <Text size="caption" dimColor>
