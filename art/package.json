@@ -1,0 +1,8 @@
+{
+  "name": "tappy-tokens-art",
+  "private": true,
+  "description": "把 Blender 拍好的圖壓成小工具能讀的檔案；小工具執行時不需要",
+  "dependencies": {
+    "sharp": "0.34.5"
+  }
+}

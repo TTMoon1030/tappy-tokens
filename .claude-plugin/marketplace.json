@@ -1,0 +1,6 @@
+{
+  "name": "tappy-tokens",
+  "owner": { "name": "TTMoon1030" },
+  "metadata": { "description": "踢踢 Tappy Tokens：看得到 Claude Code 把 token 用在哪的小機器人" },
+  "plugins": [{ "name": "tappy-tokens", "source": "./" }]
+}
