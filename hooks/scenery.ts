@@ -17,6 +17,10 @@ export type Strip = {
   /** 播幾次；0 是一直播。 */
   loops: number
   ms: readonly number[]
+  /** 圖一列放幾格；沒寫就是全部一列。 */
+  columns?: number
+  /** 每一格底下要墊哪一格身體，-1 是不用墊。打字時身體不動，只換手，圖才夠小。 */
+  body?: readonly number[]
   image: string
 }
 
@@ -147,21 +151,21 @@ const SHOWN: Readonly<Record<Scene, Partial<Record<Glass, string>>>> = {
  * 瘋狂打字一圈的時間表，單位是第幾格；跟 art/render.py 的 YAW 一致。
  * 主角在用哪一台，那邊的螢幕才會動、鍵盤才會冒出敲擊的線。
  */
-const TURNS = { front: [0, 5], left: [8, 14], right: [17, 23] } as const
+const TURNS = { front: [0, 7], left: [12, 20], right: [25, 33] } as const
 const LAP = busy.ms.length
 const share = (at: number): string => `${((at / LAP) * 100).toFixed(1)}%`
 
-/** 這段時間裡一格亮、一格暗。 */
+/** 每三格敲一下：敲到的那一格半亮，然後暗掉。 */
 const flicker = (name: string, [from, to]: readonly [number, number]): string =>
-  `@keyframes ${name}{0%{opacity:0}${Array.from({ length: to - from }, (_, i) => `${share(from + i)}{opacity:${i % 2 === 0 ? 1 : 0}}`).join('')}${share(to)},100%{opacity:0}}`
+  `@keyframes ${name}{0%{opacity:0}${Array.from({ length: to - from }, (_, i) => `${share(from + i)}{opacity:${i % 3 === 0 ? 1 : i % 3 === 1 ? 0.6 : 0}}`).join('')}${share(to)},100%{opacity:0}}`
 
 const ACTS = [
   // 左邊的程式碼：轉過去打的時候才往上捲，剛好捲完一整頁，接回開頭看不出來。
   `@keyframes t{0%,${share(TURNS.left[0])}{transform:translateY(0)}${share(TURNS.left[1])},100%{transform:translateY(-101px)}}`,
   // 右邊的長條圖：打的時候才跳。
-  `@keyframes g{0%,${share(17)}{transform:scaleY(1)}${share(18.5)}{transform:scaleY(.4)}${share(20)}{transform:scaleY(.9)}${share(21.5)}{transform:scaleY(.5)}${share(23)},100%{transform:scaleY(1)}}`,
+  `@keyframes g{0%,${share(25)}{transform:scaleY(1)}${share(27)}{transform:scaleY(.4)}${share(29)}{transform:scaleY(.9)}${share(31)}{transform:scaleY(.5)}${share(33)},100%{transform:scaleY(1)}}`,
   // 手機：第 3 格右手點下去的時候亮一下。
-  `@keyframes p{0%,${share(2.8)}{opacity:.45}${share(3)}{opacity:1;transform:scale(1.25)}${share(6)},100%{opacity:.45}}`,
+  `@keyframes p{0%,${share(2.8)}{opacity:.45}${share(3)}{opacity:1;transform:scale(1.25)}${share(8)},100%{opacity:.45}}`,
   flicker('a', TURNS.front),
   flicker('b', TURNS.left),
   flicker('c', TURNS.right),
@@ -178,12 +182,14 @@ const GLOW =
 
 /** 首頁最上面的畫面。由後到前：牆和地板、家具和裝置、螢幕內容、主角。 */
 export const office = (scene: Scene, phase: Phase): string => {
-  const { width, height, ms, still, loops, image } = STRIPS[scene]
+  const { width, height, ms, still, loops, image, columns = ms.length, body }: Strip = STRIPS[scene]
+  const cells = body === undefined ? ms.length : Math.max(...body) + 1
   const room = ROOM[phase]
   const total = ms.reduce((n, one) => n + one, 0)
-  const frame = (i: number) => `translate(${-i * width}px,0)`
+  const frame = (i: number) => `translate(${-(i % columns) * width}px,${-Math.floor(i / columns) * height}px)`
+  const under = (i: number) => ((body?.[i] ?? -1) < 0 ? 'translate(0,999px)' : frame(body?.[i] ?? 0))
   const css = [
-    scene === 'nap' ? '' : `.f{animation:f ${total}ms step-end ${loops === 0 ? 'infinite' : loops}}`,
+    scene === 'nap' ? '' : `.f{animation:f ${total}ms step-end ${loops === 0 ? 'infinite' : loops}}${body === undefined ? '' : `.m{animation:m ${total}ms step-end infinite}`}`,
     scene === 'busy'
       ? `${['t', 'g', 'p', 'a', 'b', 'c'].map(name => `.${name}{animation:${name} ${total}ms ${/[abc]/.test(name) ? 'step-end' : 'linear'} infinite}`).join('')}.q{animation:q .66s step-end infinite}`
       : '',
@@ -198,7 +204,7 @@ export const office = (scene: Scene, phase: Phase): string => {
 
   return [
     open(600, 250),
-    `<style>.f{transform:${frame(still)}}.g{transform-box:fill-box;transform-origin:bottom}.k{opacity:0}${moving(css)}${steps('f', ms, frame)}`,
+    `<style>.f{transform:${frame(still)}}${body === undefined ? '' : `.m{transform:${under(still)}}${steps('m', ms, under)}`}.g{transform-box:fill-box;transform-origin:bottom}.k{opacity:0}${moving(css)}${steps('f', ms, frame)}`,
     `${scene === 'busy' ? ACTS : ''}@keyframes q{50%{opacity:.25}}</style>`,
     `<defs><linearGradient id="k" x2="0" y2="1"><stop stop-color="${room.wall}"/><stop offset="1" stop-color="${room.low}"/></linearGradient><linearGradient id="j" x2="0" y2="1"><stop stop-color="${room.floor}"/><stop offset="1" stop-color="${room.near}"/></linearGradient><clipPath id="p"><rect width="600" height="250" rx="22"/></clipPath></defs>`,
     `<g clip-path="url(#p)"><rect width="600" height="${HORIZON}" fill="url(#k)"/><rect y="${HORIZON}" width="600" height="${250 - HORIZON}" fill="url(#j)"/><rect y="${HORIZON - 5}" width="600" height="5" fill="#fff" opacity="${phase === 'night' ? 0.07 : 0.55}"/>`,
@@ -206,7 +212,7 @@ export const office = (scene: Scene, phase: Phase): string => {
     room.shade === '' ? '' : `<rect width="600" height="250" ${room.shade}/>`,
     phase === 'night' && scene !== 'nap' ? GLOW : '',
     ...glass,
-    `<svg x="${CELL.x}" y="${CELL.y}" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><image class="f" width="${width * ms.length}" height="${height}" ${photo(image)}/></svg>`,
+    `<svg x="${CELL.x}" y="${CELL.y}" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><defs><image id="z" width="${width * columns}" height="${height * Math.ceil(cells / columns)}" ${photo(image)}/></defs>${body === undefined ? '' : '<use class="m" href="#z"/>'}<use class="f" href="#z"/></svg>`,
     scene === 'busy' ? `<g stroke="${CORAL}" stroke-width="3" stroke-linecap="round" fill="none">${TAPS}</g>` : '',
     '</g></svg>',
   ].join('')

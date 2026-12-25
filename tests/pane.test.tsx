@@ -1007,7 +1007,7 @@ test('平常的版本看得到 token：首頁、這個對話、本週，四種�
   await clock.advance(4000)
   await $.turn.start({ turnId: 't2', text: '第二件事' })
   expect((await art()).filter(one => one.includes('animation:n ') || one.includes('animation:u0'))).toHaveLength(0)
-  expect((await art()).some(one => one.includes('animation:t 1320ms'))).toBe(true)
+  expect((await art()).some(one => one.includes('animation:t 1440ms'))).toBe(true)
   await ui.unmount()
 })
 

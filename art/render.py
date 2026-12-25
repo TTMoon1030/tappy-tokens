@@ -18,7 +18,7 @@ from mathutils import Vector  # noqa: E402
 TAU = math.pi * 2
 
 
-def setup(width, height, samples=160):
+def setup(width, height, samples=110):
     s = bpy.context.scene
     s.render.engine = "CYCLES"
     prefs = bpy.context.preferences.addons["cycles"].preferences
@@ -108,9 +108,17 @@ def wave(t, k=1, shift=0.0):
     return math.sin((t * k + shift) * TAU)
 
 
-def wave_lift(f, shift=0):
-    """打字的手：四格一下，按下去那一格剛好碰到按鍵。"""
-    return (0.0, 0.17, 0.25, 0.13)[(f + shift) % 4]
+def clamp(x):
+    return max(0.0, min(1.0, x))
+
+
+def mix(a, b, u):
+    return tuple(p + (q - p) * u for p, q in zip(a, b))
+
+
+def shut(t):
+    """眨眼：慢慢閉上再張開，正中間全閉。"""
+    return 1 - 0.92 * math.exp(-(((t - 0.5) / 0.09) ** 2))
 
 
 # ---------- 單人的每種狀態 ----------
@@ -140,7 +148,7 @@ class Stage:
 
     def idle(self, t):
         tilt = math.sin(t * math.pi)
-        self.bot.pose(head=(0, tilt * 0.05, tilt * 0.12), look=(tilt * 0.03, 0), lid=0.08 if 0.42 < t < 0.58 else 1, tall=1 + 0.004 * tilt)
+        self.bot.pose(head=(0, tilt * 0.05, tilt * 0.12), look=(tilt * 0.03, 0), lid=shut(t) if t else 1, tall=1 + 0.004 * tilt)
 
     def tired(self, t):
         self.bot.pose(head=(0.16, 0.05, 0), lean=(0, -0.12), eyes="open", lid=0.3, look=(0, -0.05), tall=0.985 + 0.012 * wave(t), hands=((-0.66, -0.2, 0.56), (0.66, -0.2, 0.56)))
@@ -211,12 +219,15 @@ class Stage:
 
 # ---------- 多台裝置間瘋狂打字 ----------
 
-# 每一格身體朝哪裡（度）。正面打一陣，甩到左邊的筆電，再甩到右邊，最後回來；
-# 剛轉到的那一格會多轉一點再回正，看得出重量。
-YAW = [0, 0, 0, 0, 0, 5, -26, -73, -66, -68, -68, -68, -68, -72, -30, 30, 73, 66, 68, 68, 68, 68, 72, 26]
+# 每一格身體朝哪裡（度），一格 0.04 秒。正面打一陣，甩到左邊的筆電，再甩到右邊，最後回來。
+# 轉身前先往反方向蓄力，轉到了多轉一點再回正，看得出重量。hooks/scenery.ts 的 TURNS 要跟著改。
+YAW = [0, 0, 0, 0, 0, 0, 0, 6, -10, -40, -65, -74, -70, -68, -68, -68, -68, -68, -68, -73, -57, -17, 30, 62, 75, 70, 68, 68, 68, 68, 68, 68, 72, 52, 20, -4]
 BUSY = len(YAW)
+# 敲一下幾格；兩隻手差半拍，所以每三格敲一下。
+BEAT = 6
 # 快門打開多久（格）；轉得快的那幾格才需要。
-SHUTTER = [i / 8 * 0.44 - 0.22 for i in range(9)]
+SHUTTER = [i / 6 * 0.44 - 0.22 for i in range(7)]
+BLUR = 9
 
 
 def swing(f):
@@ -224,35 +235,49 @@ def swing(f):
     return (YAW[(f + 1) % BUSY] - YAW[(f - 1) % BUSY]) / 2
 
 
-def frantic(bot, f, slide=0.0):
+def tapping(f, side):
+    """打字的手在哪裡：按在鍵上、抬起來移到下一個鍵、再按下去。"""
+    count, step = divmod((f + side * BEAT // 2) % BUSY, BEAT)
+    up = clamp((step / BEAT - 0.12) / 0.88)
+    spots = [((-1, 1)[side] * 0.24 + 0.09 * math.sin(n * 2.4 + side), -1.08 + 0.04 * math.cos(n * 3.1)) for n in (count, (count + 1) % (BUSY // BEAT))]
+    x, y = mix(*spots, m.ease(up))
+    return x, y, 0.24 * math.sin(math.pi * up)
+
+
+def is_steady(f):
+    """身體和頭都不動、只有手在敲的格子；打包時身體只存一張，畫質才夠。"""
+    return abs(swing(f)) < 3 and YAW[f] == YAW[(f + 1) % BUSY]
+
+
+def frantic(bot, f, slide=0.0, arms=True):
     """面向哪台就打哪台：身體整個轉過去，頭先到、手慢半拍；沒在轉的時候兩隻手輪流敲。"""
     f %= BUSY
-    yaw, last, soon = YAW[f], YAW[(f - 1) % BUSY], YAW[(f + 1) % BUSY]
-    speed = yaw - last
-    is_turning = abs(speed) > 12
+    yaw, speed = YAW[f], 0 if is_steady(f) else swing(f)
+    # 轉得越快，手收得越高、越靠近身體，才不會掃到桌上的東西。
+    tuck = m.ease(clamp((abs(speed) - 5) / 16))
+    lag = math.radians(max(-14, min(14, -speed * 0.3)))
     hands = []
     for side, k in enumerate((-1, 1)):
-        beat = (f + side * 2) // 4
-        x, y, lift = k * 0.24 + 0.09 * math.sin(beat * 2.4 + side), -1.08 + 0.04 * math.cos(beat * 3.1), wave_lift(f, side * 2)
-        if is_turning:
-            # 轉身時手收高一點、落在身體後面，才不會掃到桌上的東西。
-            lag = math.radians(-speed * 0.3)
-            x, y, lift = k * 0.42, -0.86, 0.34
-            x, y = x * math.cos(lag) - y * math.sin(lag), x * math.sin(lag) + y * math.cos(lag)
-        elif side == 1 and f in (2, 3):
+        spot = tapping(f, side)
+        if side == 1 and f in PHONE:
             # 正面打字的空檔，右手順便點一下手機。
-            x, y = m.Desk.spot(33, m.Desk.REACH + 0.04)
-            lift = 0.02 if f == 3 else 0.2
-        hands.append((x, y, m.Desk.TOUCH + lift))
-    ahead = math.radians(max(-28, min(28, soon - yaw)))
-    # 看著側面的螢幕時，頭會比身體少轉一點。
+            reach, lift = PHONE[f]
+            spot = mix(spot, (*m.Desk.spot(33, m.Desk.REACH + 0.04), lift), reach)
+        x, y = k * 0.42, -0.86
+        spot = mix(spot, (x * math.cos(lag) - y * math.sin(lag), x * math.sin(lag) + y * math.cos(lag), 0.34), tuck)
+        hands.append((spot[0], spot[1], m.Desk.TOUCH + spot[2]))
+    # 頭比身體早一格開始轉；看著側面的螢幕時，又比身體少轉一點。
+    ahead = math.radians(max(-26, min(26, YAW[(f + 1) % BUSY] - yaw)))
     glance = -math.radians(yaw) * 0.16
-    bounce = wave_lift(f)
-    bot.root.rotation_euler = (0, 0, math.radians(yaw + slide * swing(f)))
+    bot.root.rotation_euler = (0, 0, math.radians(yaw + slide * speed))
     bot.pose(
-        head=(-0.07 + bounce * 0.16, 0.0012 * speed, ahead + glance), lean=(-0.0016 * speed, -0.13), look=(0, -0.03),
-        lid=0.14 if abs(speed) > 40 else 0.88, hands=hands, elbows=((-0.2, 0.08, 0.04), (0.2, 0.08, 0.04)), tall=0.975 if is_turning else 0.985 + bounce * 0.05,
+        head=(-0.06, 0.0012 * speed, ahead + glance), lean=(-0.0016 * speed, -0.13), look=(0, -0.03),
+        lid=0.88 - 0.74 * clamp((abs(speed) - 16) / 16), hands=hands, elbows=((-0.2, 0.08, 0.04), (0.2, 0.08, 0.04)), tall=0.989 - 0.012 * tuck, arms=arms,
     )
+
+
+# 右手點手機：離開鍵盤多遠（1 是到手機上方）、抬多高。
+PHONE = {1: (0.45, 0.26), 2: (0.95, 0.2), 3: (1.0, 0.01), 4: (0.95, 0.18), 5: (0.45, 0.24)}
 
 
 class Office:
@@ -327,12 +352,16 @@ class Office:
     def busy(self, t):
         frantic(self.bot, round(t * BUSY), getattr(self, "slide", 0.0))
 
+    def body(self, t):
+        """打字時的身體，沒有手：正面、左邊、右邊各一張。"""
+        frantic(self.bot, STEADY[round(t * 3)], arms=False)
+
     def wait(self, t):
         self.bot.pose(head=(-0.16, 0.07 * wave(t), 0.05), lean=(0, -0.08), eyes="big", hands=(self.KEYS[0], (1.42 + 0.14 * wave(t, 2), -0.5, 1.98)), elbows=(self.BENT[0], (0.36, 0, -0.3)))
 
     def calm(self, t):
         tilt = math.sin(t * math.pi)
-        self.bot.pose(head=(-0.13, tilt * 0.05, tilt * 0.1), lean=(0, -0.08), look=(tilt * 0.03, 0), lid=0.08 if 0.42 < t < 0.58 else 1, hands=self.KEYS, elbows=self.BENT)
+        self.bot.pose(head=(-0.13, tilt * 0.05, tilt * 0.1), lean=(0, -0.08), look=(tilt * 0.03, 0), lid=shut(t) if t else 1, hands=self.KEYS, elbows=self.BENT)
 
     def nap(self, _):
         self.bot.pose(head=(0.2, 0.2, 0), lean=(0.08, -0.4), eyes="shut", tall=0.9, hands=self.KEYS, elbows=self.BENT)
@@ -344,10 +373,13 @@ class Office:
 
 # ---------- 拍片 ----------
 
-BLINK = [0] + [i / 9 for i in range(1, 9)]
 EVEN = lambda n: [i / n for i in range(n)]
-MOODS = {"idle": BLINK, "tired": EVEN(9), "think": EVEN(14), "type": EVEN(BUSY), "read": EVEN(14), "team": EVEN(12), "wait": EVEN(14), "done": EVEN(12), "oops": EVEN(12), "sleep": [0]}
-OFFICE = {"busy": EVEN(BUSY), "wait": EVEN(12), "calm": BLINK, "nap": [0], "cheer": EVEN(8)}
+# 第一格停很久，後面是一次眨眼。
+BLINK = EVEN(14)
+MOODS = {"idle": BLINK, "tired": EVEN(16), "think": EVEN(28), "type": EVEN(BUSY), "read": EVEN(28), "team": EVEN(24), "wait": EVEN(24), "done": EVEN(20), "oops": EVEN(24), "sleep": [0]}
+# 正面、左邊、右邊各挑一格，拍沒有手的身體。
+STEADY = [0, 14, 28]
+OFFICE = {"busy": EVEN(BUSY), "body": EVEN(3), "wait": EVEN(16), "calm": BLINK, "nap": [0], "cheer": EVEN(16)}
 
 
 def film(out, job, stage={}):
@@ -365,7 +397,7 @@ def film(out, job, stage={}):
             one, path = stage["set"], f"{out}/{what}-{kind}-{i:02}.png"
             shot = shoot if what == "mood" else one.take
             one.slide = 0.0
-            if kind in ("busy", "type") and abs(swing(i)) > 14:
+            if kind in ("busy", "type") and abs(swing(i)) > BLUR:
                 def play(slide):
                     one.slide = slide
                     one.play(kind, t)
@@ -373,7 +405,7 @@ def film(out, job, stage={}):
                 smear(path, play, shot)
                 one.slide = 0.0
             one.play(kind, t)
-            if not (kind in ("busy", "type") and abs(swing(i)) > 14):
+            if not (kind in ("busy", "type") and abs(swing(i)) > BLUR):
                 shot(path)
             if what == "mood":
                 spots.append(stage["set"].meter())
@@ -406,8 +438,8 @@ def save(out):
     bpy.ops.wm.save_as_mainfile(filepath=f"{out}/tappy-tokens.blend", compress=True)
 
 
-PEEK = {"mood": (("idle", 0), ("think", 0.2), ("type", 9 / BUSY), ("read", 0.2), ("team", 0.25), ("wait", 0.1), ("done", 0.5), ("oops", 0.2), ("tired", 0.5), ("sleep", 0)),
-        "desk": (("busy", 3 / BUSY), ("busy", 6 / BUSY), ("busy", 9 / BUSY), ("busy", 15 / BUSY), ("busy", 19 / BUSY), ("wait", 0.1), ("calm", 0), ("nap", 0), ("cheer", 0.5))}
+PEEK = {"mood": (("idle", 0), ("think", 0.2), ("type", 15 / BUSY), ("read", 0.2), ("team", 0.25), ("wait", 0.1), ("done", 0.5), ("oops", 0.2), ("tired", 0.5), ("sleep", 0)),
+        "desk": (("busy", 3 / BUSY), ("busy", 9 / BUSY), ("busy", 15 / BUSY), ("busy", 21 / BUSY), ("busy", 28 / BUSY), ("wait", 0.1), ("calm", 0), ("nap", 0), ("cheer", 0.5))}
 
 
 def look(out, what):

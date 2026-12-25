@@ -339,7 +339,7 @@ class Pal:
             fat.append(max(0.004, fat[20] * math.cos(a)))
         return path, fat
 
-    def pose(self, head=(0, 0, 0), lean=(0, 0), hands=None, elbows=(None, None), eyes="open", look=(0, 0), lid=1.0, turn=0.0, tall=1.0, feet=(0, 0), tone="#fffaf0"):
+    def pose(self, head=(0, 0, 0), lean=(0, 0), hands=None, elbows=(None, None), eyes="open", look=(0, 0), lid=1.0, turn=0.0, tall=1.0, feet=(0, 0), tone="#fffaf0", arms=True):
         for part in self.parts:
             for one in [*part.children_recursive, part]:
                 bpy.data.objects.remove(one)
@@ -360,20 +360,19 @@ class Pal:
             foot = blob((0.19, 0.26, 0.17), coral(), None, (0, 0, 0), p=2.4, n=40)
             add([v.co + Vector((k * 0.32, -0.09, 0.165 + feet[i])) for v in foot.data.vertices], [tuple(p.vertices) for p in foot.data.polygons])
             bpy.data.objects.remove(foot)
+            if not arms:
+                continue
             path, fat = self._arm(i, self.hands[i], elbows[i])
+            # 手臂也融進身體，肩膀才不會有一圈接縫。
             arm = sleeve(path, fat, coral())
-            arm.parent = self.root
-            self.parts.append(arm)
+            add([v.co.copy() for v in arm.data.vertices], [tuple(p.vertices) for p in arm.data.polygons])
+            bpy.data.objects.remove(arm)
         skin = solid(verts, faces, coral(), self.root, name="身體")
         one = skin.modifiers.new("融合", "REMESH")
         one.mode, one.voxel_size, one.use_smooth_shade = "VOXEL", self.voxel, True
         flat = skin.modifiers.new("磨平", "SMOOTH")
-        flat.factor, flat.iterations = 0.5, 45
+        flat.factor, flat.iterations = 0.5, 26
         self.parts.append(skin)
-        # 兩側的合模線，瓷器才有的細節
-        for k in (-1, 1):
-            line = [self.face(k * girth(z) * (0.965 - 0.2 * ease((2.35 - z) / 1.1)), z, 0.0) for z in (2.35 - 1.12 * i / 24 for i in range(25))]
-            self.parts.append(tube(line, 0.005, paint("#e39c82", rough=0.6), self.root, name="合模線"))
         self._eyes(eyes, look, lid, turn, tone)
         bpy.context.view_layer.update()
 
