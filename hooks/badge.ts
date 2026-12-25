@@ -7,9 +7,9 @@ import type { Film } from './robot'
  * 只有淡淡的漸層。臉這麼淡，白眼睛要靠底下那圈珊瑚色的眼窩才看得清楚，所以眼窩不能拿掉。
  * 立體感全靠光影：左上主光、右下淡淡的暗面、頭頂一塊亮面。
  * （試過直接放 3D 算好的頭，縮到這麼小反光會變成雜點，所以用畫的。）
- * 底是透明的，放在什麼顏色上都融得進去；狀態由眼睛說：直的是沒在跑，轉圈或左右看是在跑，
- * 跑指令、寫檔案時前面多一個鍵盤，兩隻手輪流敲，
- * 等你的時候右下角加一個紅色驚嘆號。
+ * 底是透明的，放在什麼顏色上都融得進去。
+ * 每種狀態前面都有鍵盤和兩隻手，差別在速度和眼睛：待命慢慢敲、做事瘋狂敲、在想眼睛轉圈、讀資料左右看；
+ * 等你的時候舉手揮、右下角加一個紅色驚嘆號；睡著就完全不動。
  */
 
 const EYE = '#fffaf2'
@@ -17,12 +17,12 @@ const EYE = '#fffaf2'
 type Look = {
   /** 眼睛。 */
   face: string
-  /** 動作：.e 是眼睛，.h 是整顆頭，.s 是轉圈的眼睛，.o 和 .q 是小幫手。 */
+  /** 動作：.e 是眼睛，.h 是整顆頭，.s 是轉圈的眼睛，.y 和 .z 是左右手，.j 和 .v 是兩個會亮的鍵。 */
   move?: string
+  /** 左右手在哪裡；沒寫就放在鍵盤上，null 是不畫手。 */
+  hands?: readonly [Point, Point] | null
   /** 蓋在最上面的東西。 */
   top?: string
-  /** 前面放鍵盤，兩隻手輪流敲；頭會縮小一點讓出位置。 */
-  isTyping?: boolean
 }
 
 type Point = readonly [number, number]
@@ -60,68 +60,75 @@ const rings = BOTH.map(
 
 const SPIN = '.s{animation:s 1s linear infinite}@keyframes s{to{transform:rotate(360deg)}}'
 
-/** 小幫手：兩顆小小的頭。 */
+/** 小幫手：兩顆小小的頭，趴在鍵盤上幫忙敲。 */
 const mini = (cx: number, name: string): string =>
-  `<g class="${name}"><circle cx="${cx}" cy="32.5" r="6.2" fill="url(#g)" stroke="#fff" stroke-width="1.1"/><ellipse cx="${cx - 1.8}" cy="28.9" rx="2.4" ry="1.1" fill="#fff" opacity=".6"/>${[-2.1, 2.1].map(x => `<ellipse cx="${cx + x}" cy="32.5" rx="1.1" ry="1.9" fill="#fff"/>`).join('')}</g>`
-
-/** 敲一下多久。 */
-const TAP = '.26s'
+  `<g class="${name}"><circle cx="${cx}" cy="29.4" r="5.8" fill="url(#g)" stroke="#fff" stroke-width="1.1"/><ellipse cx="${cx - 1.7}" cy="26" rx="2.2" ry="1" fill="#fff" opacity=".6"/>${[-2, 2].map(x => `<ellipse cx="${cx + x}" cy="29.6" rx="1.1" ry="1.8" fill="#fff"/>`).join('')}</g>`
 
 /** 一隻手：小圓球加一圈暗邊，才不會跟臉糊在一起。 */
-const hand = (cx: number, name: string): string =>
-  `<g class="${name}"><circle cx="${cx}" cy="31.6" r="4.2" fill="url(#g)" stroke="#d65a30" stroke-opacity=".7" stroke-width=".8"/><ellipse cx="${cx - 1.1}" cy="30" rx="1.6" ry=".8" fill="#fff" opacity=".75"/></g>`
+const hand = ([x, y]: Point, name: string): string =>
+  `<g class="${name}"><circle cx="${x}" cy="${y}" r="4.2" fill="url(#g)" stroke="#d65a30" stroke-opacity=".7" stroke-width=".8"/><ellipse cx="${x - 1.1}" cy="${y - 1.6}" rx="1.6" ry=".8" fill="#fff" opacity=".75"/></g>`
+
+/** 手放在鍵盤上的位置。 */
+const KEYS = [[11.5, 31.6], [28.5, 31.6]] as const
 
 /** 鍵盤：兩個珊瑚色的鍵在手敲下去的時候亮。 */
-const keyboard = [
+const KEYBOARD = [
   '<rect x="5" y="32.6" width="30" height="6.4" rx="2.2" fill="#2b2e35"/><rect x="6" y="32.6" width="28" height="1.1" rx=".55" fill="#fff" opacity=".25"/>',
   ...[7, 11.6, 16.2, 20.8, 25.4, 30].map((x, i) =>
     `<rect x="${x}" y="34.7" width="3.2" height="2.6" rx=".8" ${i === 1 ? 'class="j" fill="#ff7a50"' : i === 4 ? 'class="v" fill="#ff7a50"' : 'fill="#e9eef5"'}/>`,
   ),
-  hand(11.5, 'y'),
-  hand(28.5, 'z'),
 ].join('')
 
-/** 瘋狂打字：兩隻手輪流敲，頭跟著震，眼睛在左右兩台裝置之間瞄。 */
+const BLINK = '.e{animation:e 4.8s infinite}@keyframes e{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}'
+
+/** 瘋狂敲：兩隻手輪流，一下 0.26 秒，頭跟著震。 */
+const FAST = [
+  '.y,.z{animation:y .26s ease-in infinite alternate}.z,.v{animation-delay:-.26s}@keyframes y{0%,15%{transform:translateY(-3.6px)}100%{transform:none}}',
+  '.j,.v{animation:j .26s step-end infinite alternate}.v{animation-delay:-.26s}@keyframes j{0%{opacity:.2}60%{opacity:1}}',
+  '.h{animation:k .26s ease-in-out infinite alternate}@keyframes k{to{transform:translateY(.8px)}}',
+].join('')
+
+/** 慢慢敲：一隻手敲兩下，換另一隻，中間會停；round 是一輪幾秒。跟瘋狂敲差很多，才看得出有沒有在跑。 */
+const slow = (round: number): string =>
+  [
+    `.y,.z{animation:y ${round}s ease-in-out infinite}.z,.v{animation-delay:-${round / 2}s}@keyframes y{0%,12%,24%,100%{transform:none}6%,18%{transform:translateY(-2.6px)}}`,
+    `.j,.v{animation:j ${round}s step-end infinite}.v{animation-delay:-${round / 2}s}@keyframes j{0%{opacity:.35}12%{opacity:1}17%{opacity:.35}24%{opacity:1}30%{opacity:.35}}`,
+  ].join('')
+
+/** 瘋狂打字時，眼睛在左右兩台裝置之間瞄。 */
 const TYPING: Look = {
   face: eyes(2.6, 5),
-  top: keyboard,
-  isTyping: true,
-  move: [
-    `.y,.z{animation:y ${TAP} ease-in infinite alternate}.z,.v{animation-delay:-${TAP}}@keyframes y{0%,15%{transform:translateY(-3.6px)}100%{transform:none}}`,
-    `.j,.v{animation:j ${TAP} step-end infinite alternate}.v{animation-delay:-${TAP}}@keyframes j{0%{opacity:.2}60%{opacity:1}}`,
-    `.h{animation:k ${TAP} ease-in-out infinite alternate}@keyframes k{to{transform:translateY(.8px)}}`,
-    '.e{animation:e 2.1s ease-in-out infinite}@keyframes e{0%,28%{transform:none}36%,60%{transform:translateX(-2.6px)}68%,92%{transform:translateX(2.6px)}}',
-  ].join(''),
+  move: `${FAST}.e{animation:e 2.1s ease-in-out infinite}@keyframes e{0%,28%{transform:none}36%,60%{transform:translateX(-2.6px)}68%,92%{transform:translateX(2.6px)}}`,
 }
 
 const LOOKS: Readonly<Record<Film, Look>> = {
-  idle: {
-    face: eyes(2.5, 5),
-    move: '.e{animation:k 4.8s infinite}@keyframes k{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}',
-  },
-  tired: { face: lids },
-  think: { face: rings, move: SPIN },
+  idle: { face: eyes(2.6, 5), move: BLINK + slow(3.2) },
+  tired: { face: lids, move: slow(6) },
+  think: { face: rings, move: SPIN + slow(2) },
   type: TYPING,
   read: {
     face: eyes(2.8, 5),
-    move: '.e{animation:k .9s ease-in-out infinite alternate}@keyframes k{from{transform:translateX(-3px)}to{transform:translateX(3px)}}',
+    move: `${slow(3.2)}.e{animation:e .9s ease-in-out infinite alternate}@keyframes e{from{transform:translateX(-3px)}to{transform:translateX(3px)}}`,
   },
   write: TYPING,
-  team: {
-    face: rings,
-    top: mini(7, 'o') + mini(33, 'q'),
-    move: `${SPIN}.o,.q{animation:o .5s ease-in-out infinite alternate}.q{animation-delay:-.5s}@keyframes o{to{transform:translateY(-3px)}}`,
-  },
+  team: { face: rings, hands: null, top: mini(9, 'y') + mini(31, 'z'), move: SPIN + FAST },
   wait: {
     face: eyes(2.9, 5.6, [0, -1]),
-    top: `<circle cx="32.5" cy="32" r="7" fill="url(#r)" stroke="#fff" stroke-width="1.2"/><path d="M32.5 28.6v3.8" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/><circle cx="32.5" cy="35.6" r="1.3" fill="#fff"/>`,
-    move: '.h{animation:k .4s ease-in-out infinite alternate}@keyframes k{from{transform:rotate(-4deg)}to{transform:rotate(4deg)}}',
+    // 一隻手舉起來揮，另一隻停在鍵盤上。
+    hands: [[4.8, 14], KEYS[0]],
+    top: `<circle cx="32" cy="31.6" r="7" fill="url(#r)" stroke="#fff" stroke-width="1.2"/><path d="M32 28.2V32" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/><circle cx="32" cy="35.2" r="1.3" fill="#fff"/>`,
+    move: '.y{animation:y .32s ease-in-out infinite alternate}@keyframes y{from{transform:translate(-1.4px,1.2px)}to{transform:translate(1.6px,-1.8px)}}.h{animation:k .64s ease-in-out infinite alternate}@keyframes k{from{transform:rotate(-2deg)}to{transform:rotate(2deg)}}',
   },
   done: {
     face: arcs(-8, 22),
-    move: '.h{animation:k .35s ease-out 6 alternate}@keyframes k{to{transform:translateY(-2px)}}',
+    hands: [[5, 14], [35, 14]],
+    move: '.h,.y,.z{animation:k .35s ease-out 6 alternate}@keyframes k{to{transform:translateY(-1.6px)}}',
   },
-  oops: { face: lines(3, 'M10.5 16.5l5.5 3.5-5.5 3.5', 'M29.5 16.5l-5.5 3.5 5.5 3.5') },
+  oops: {
+    face: lines(3, 'M10.5 16.5l5.5 3.5-5.5 3.5', 'M29.5 16.5l-5.5 3.5 5.5 3.5'),
+    // 兩隻手抱著臉。
+    hands: [[5.6, 25], [34.4, 25]],
+  },
   sleep: { face: `<g opacity=".85">${arcs(4.5, 20)}</g>` },
 }
 
@@ -139,18 +146,18 @@ const LIGHT = [
 ].join('')
 
 export const badge = (film: Film): string => {
-  const { face, top = '', move, isTyping } = LOOKS[film]
-  // 打字時頭縮小、往上移，讓出鍵盤的位置。
-  const [size, down] = isTyping === true ? [0.86, 2.4] : [1, 1.6]
+  const { face, hands = KEYS, top = '', move } = LOOKS[film]
 
   return [
     '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40">',
     `<style>.e{transform-origin:20px 20px}.h{transform-origin:20px 37px}${move === undefined ? '' : `@media (prefers-reduced-motion:no-preference){${move}}`}</style>`,
     LIGHT,
-    `<g class="h"><g transform="translate(${20 - 20 * size} ${isTyping === true ? -0.8 : 0}) scale(${size})"><path d="${HEAD}" fill="url(#g)"/><path d="${HEAD}" fill="url(#l)"/><path d="${HEAD}" fill="url(#t)"/>`,
+    // 頭縮小一點、往上移，讓出鍵盤的位置。
+    `<g class="h"><g transform="translate(2.8 -.8) scale(.86)"><path d="${HEAD}" fill="url(#g)"/><path d="${HEAD}" fill="url(#l)"/><path d="${HEAD}" fill="url(#t)"/>`,
     '<ellipse cx="13.6" cy="8.6" rx="5.6" ry="2.9" transform="rotate(-32 13.6 8.6)" fill="url(#s)" opacity=".85"/>',
-    // 五官比正中間低一點，看起來比較可愛。
-    `<g transform="translate(0 ${down})">${face}</g></g></g>`,
+    `<g transform="translate(0 2.4)">${face}</g></g></g>`,
+    KEYBOARD,
+    hands === null ? '' : hand(hands[0], 'y') + hand(hands[1], 'z'),
     `${top}</svg>`,
   ].join('')
 }
