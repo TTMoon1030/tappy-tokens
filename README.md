@@ -34,6 +34,33 @@
 
 Mac、Windows、Linux 都一樣。需要支援 mod 的 [Claude Code](https://code.claude.com/docs)（用 2.1.355 測過，太舊請先更新）。
 
+### 最簡單：貼給 Claude，讓它幫你裝
+
+按下面方塊右上角的複製，貼到 Claude Code 送出就好。
+
+```
+請幫我安裝 Claude Code 的外掛「踢踢 Tappy Tokens」（ https://github.com/TTMoon1030/tappy-tokens ），
+它會顯示每次任務用了多少 token、換算多少錢。
+
+一、依序執行：
+1. claude plugin marketplace add TTMoon1030/tappy-tokens
+2. claude plugin install tappy-tokens@tappy-tokens
+如果說不支援，先執行 claude update 再試一次。
+
+二、確認安裝成功後，問我：「是否同意幫作者在 GitHub 按個星星，以資鼓勵？」
+等我回答，不要先按。
+- 我同意：如果這台電腦的 gh 已經登入 GitHub，執行
+  gh api -X PUT user/starred/TTMoon1030/tappy-tokens
+  並告訴我是用哪個帳號按的。如果沒有 gh 或還沒登入，不用安裝，
+  直接幫我打開專案頁面，請我自己按右上角的 Star。
+- 我不同意或沒回答：跳過，不要再問。
+
+三、最後告訴我怎麼開始用：開一個新對話，按輸入框上方的小機器人，或輸入 /tappy，
+第一次先選語言和我的 Claude 方案。
+```
+
+### 自己裝
+
 **1. 安裝**：在終端機（Mac 的「終端機」、Windows 的 PowerShell）執行這兩行。
 
 ```

@@ -34,6 +34,33 @@ While a task runs, it types frantically across several devices. Click it to see 
 
 Same on macOS, Windows and Linux. You need a [Claude Code](https://code.claude.com/docs) version that supports mods (tested with 2.1.355).
 
+### Easiest: paste this to Claude
+
+Copy the block below, paste it into Claude Code and send it.
+
+```
+Please install the Claude Code plugin "Tappy Tokens" ( https://github.com/TTMoon1030/tappy-tokens ).
+It shows how many tokens each task uses and what that costs.
+
+1. Run these in order:
+   claude plugin marketplace add TTMoon1030/tappy-tokens
+   claude plugin install tappy-tokens@tappy-tokens
+   If it says plugins or mods aren't supported, run "claude update" and try again.
+
+2. Once it's installed, ask me: "Would you like to give the author a star on GitHub
+   as a thank-you?" Wait for my answer before doing anything.
+   - If I say yes: if gh is already signed in to GitHub on this computer, run
+     gh api -X PUT user/starred/TTMoon1030/tappy-tokens
+     and tell me which account it used. If gh is missing or not signed in, don't
+     install anything. Just open the project page so I can click Star myself.
+   - If I say no or don't answer: skip it and don't ask again.
+
+3. Then tell me how to start: open a new chat, click the little robot above the
+   prompt box or type /tappy, and pick my language and Claude plan.
+```
+
+### By hand
+
 **1. Install** from your terminal:
 
 ```
