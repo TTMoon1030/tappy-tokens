@@ -1,0 +1,29 @@
+# 測試內容跟 test.yml 一樣，改的時候兩份一起改。為什麼分開，見 test.yml 開頭。
+name: test-mac
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 有新版就不用再排舊版，省得佔著排隊的位置。
+concurrency:
+  group: test-mac-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: npm install --global @anthropic-ai/claude-code
+      - run: claude --version
+      - run: claude plugin validate .
+      - run: claude plugin test .

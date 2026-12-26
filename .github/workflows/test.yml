@@ -1,3 +1,5 @@
+# Mac 在 test-mac.yml 分開跑：GitHub 的 Mac 電腦常常排不到，排太久會被取消、算成失敗。
+# 專案頁面的標章只看這一份，才不會因為 GitHub 缺機器變紅。
 name: test
 
 on:
@@ -12,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest, ubuntu-latest]
+        os: [windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
