@@ -48,6 +48,8 @@ const engine = (on: On, files: Record<string, string> = {}, stored: Record<strin
     isListBroken: false, tools: [] as string[], plan: undefined as object | undefined, surfaces: ['desktop'] as ('desktop' | 'terminal')[], calls: { list: 0, read: 0 },
     answers: [] as ReturnType<typeof usage>[], isLogBroken: false, log: LOG, cwd: 'D:\\work\\rx',
     tokens: 200_000, compacted: undefined as object | undefined, compact: async (): Promise<unknown> => undefined, toasts: [] as string[], notices: [] as { text: string; untilBack?: boolean }[],
+    /** 跨對話記住的設定；測試可以直接改，當作別的對話改的。 */
+    kept: { ...stored } as Record<string, unknown>,
   }
   const encoder = new TextEncoder()
   const key = (path: string) => {
@@ -59,7 +61,12 @@ const engine = (on: On, files: Record<string, string> = {}, stored: Record<strin
   }
   const held = () => new Map(Object.entries(world.files).map(([path, text]) => [key(path), text]))
   const clock = mock.clock(on, { now: START })
-  mock.store(on, stored)
+  on('store.get', (_, e) => ({ value: world.kept[e.key] as never }))
+  on('store.set', (_, e) => {
+    world.kept[e.key] = e.value
+
+    return { value: undefined }
+  })
 
   on('command.run', { command: 'compact' }, async () => {
     if (world.compacted === undefined) {
@@ -863,6 +870,60 @@ test('踢踢可以變成浮動小視窗；關掉就回到輸入框上方；終�
   await ui.press({ key: 'seat-band' })
   expect(world.panes).toEqual([])
   await ui.unmount()
+})
+
+test('踢踢的大小可以調：圖和字一起變，有上下限，別的對話跟著變，下次還記得', async ($, on) => {
+  const { world, clock } = engine(on, {}, { settings: { plan: 'max' } })
+  await start($)
+  const ui = await $.ui.mount({ ...pane(), surface: 'desktop' })
+  const button = await $.ui.mount({ ...band, surface: 'desktop' })
+  const shown = async () => [
+    (await button.find({ type: 'Svg' }))?.props['width'],
+    (await button.find({ type: 'Text' }))?.props['size'],
+  ]
+  expect(await shown()).toEqual([40, 'caption'])
+  await ui.press({ key: 'tab-settings' })
+  await ui.press({ key: 'size-more' })
+  await ui.press({ key: 'size-more' })
+  expect(await ui.find({ type: 'Text', text: /^120%$/ })).toBeDefined()
+  expect(await shown()).toEqual([48, 'footnote'])
+  await ui.press({ key: 'size-200' })
+  expect(await shown()).toEqual([80, 'heading'])
+
+  for (let i = 0; i < 8; i += 1) {
+    await ui.press({ key: 'size-more' })
+  }
+
+  expect(await shown()).toEqual([100, 'title'])
+
+  for (let i = 0; i < 25; i += 1) {
+    await ui.press({ key: 'size-less' })
+  }
+
+  expect(await shown()).toEqual([20, 'caption'])
+  // 不出現的時候沒有大小可以調。
+  await ui.press({ key: 'seat-off' })
+  expect(await ui.find({ key: 'size-more' })).toBeUndefined()
+  await ui.press({ key: 'seat-band' })
+  await ui.press({ key: 'size-150' })
+
+  // 浮動小視窗用同一個大小。
+  const floating = await $.ui.mount({ ...pane({ placement: 'widget' }), requestId: 'tally', surface: 'desktop' })
+  expect((await floating.find({ type: 'Svg' }))?.props['width']).toBe(192)
+  await floating.unmount()
+
+  // 別的對話改了設定，這裡過一下就跟上。
+  world.kept['settings'] = { plan: 'max', size: 70 }
+  await clock.advance(15_000)
+  expect(await shown()).toEqual([28, 'caption'])
+  await ui.unmount()
+  await button.unmount()
+
+  world.id = 's2'
+  await start($)
+  const later = await $.ui.mount({ ...band, surface: 'desktop' })
+  expect((await later.find({ type: 'Svg' }))?.props['width']).toBe(28)
+  await later.unmount()
 })
 
 test('每種狀態播對的那一段，而且圖都在 app 收得下的大小內', () => {

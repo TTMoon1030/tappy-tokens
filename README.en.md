@@ -94,7 +94,7 @@ claude plugin install tappy-tokens@tappy-tokens
 | **Home** | What is happening now, usage of this task and chat, other chats, weekly limit left |
 | **This chat** | Usage of every task and stage; compact the chat with one click when it gets too long |
 | **Week** | Usage per chat and per day, up to three weeks back; whether another plan would be enough |
-| **Settings** | Language, plan, currency, where Tappy sits, when to warn you |
+| **Settings** | Language, plan, currency, where Tappy sits, how big Tappy is, when to warn you |
 
 **New** is what Claude wrote or read for the first time. **Re-read** is the earlier chat, read again at every step. Most of a long chat is re-reading, at a much lower price, so the two are shown separately.
 

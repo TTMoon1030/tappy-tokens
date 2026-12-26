@@ -157,6 +157,8 @@ export type Look = {
   sort: 'recent' | 'cost'
   /** 踢踢待在哪：輸入框上方、可以拖的浮動小視窗、或不出現。 */
   seat: 'band' | 'widget' | 'off'
+  /** 踢踢多大，百分比；100 是原本的大小，圖和旁邊的字一起變。 */
+  size: number
   alarm: Alarm
   /** 「本週」正在看幾週前，0 是這一週。 */
   weeksAgo: number

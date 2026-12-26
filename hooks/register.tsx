@@ -47,12 +47,13 @@ const look = atom(
     allowances: {},
     sort: 'recent',
     seat: 'band',
+    size: 100,
     alarm: '5',
     weeksAgo: 0,
     isExpert: false,
     enteredAt: 0,
   },
-  { shape: 'look-8' },
+  { shape: 'look-9' },
 )
 
 /** 上次算「所有對話」時，存檔資料夾的樣子。 */
@@ -211,9 +212,9 @@ const choose = async ($: EngineInterface, choice: Choice): Promise<void> => {
   const hasPlan = (await read($, look)).hasPlan === true || choice.plan !== undefined || choice.isPaygo === true
   const held = await update($, look, before => ({ ...before, ...choice, hasPlan }))
   speak(held.lang)
-  const { lang, isTwd, rate, basis, plan, isPaygo, allowances, learned, sort, seat, alarm, isExpert } = held
+  const { lang, isTwd, rate, basis, plan, isPaygo, allowances, learned, sort, seat, size, alarm, isExpert } = held
   await $.store.set('settings', {
-    lang, isTwd, rate, basis, plan, hasPlan, isPaygo, allowances, sort, seat, alarm, isExpert, ...(learned && { learned }),
+    lang, isTwd, rate, basis, plan, hasPlan, isPaygo, allowances, sort, seat, size, alarm, isExpert, ...(learned && { learned }),
   })
 
   if (choice.seat !== undefined) {
@@ -261,6 +262,18 @@ const restoreLook = async ($: EngineInterface): Promise<void> => {
   speak(held.lang)
 }
 
+/** 在別的對話改了語言、位置或大小，這裡也跟著變。 */
+const followLook = async ($: EngineInterface): Promise<void> => {
+  const choices = (await $.store.get('settings')) as Choice | undefined
+  const held = await read($, look)
+  const { lang = held.lang, seat = held.seat, size = held.size } = choices ?? {}
+
+  if (lang !== held.lang || seat !== held.seat || size !== held.size) {
+    speak(lang)
+    await update($, look, before => ({ ...before, lang, seat, size }))
+  }
+}
+
 const isPaneOpen = async ($: EngineInterface): Promise<boolean> =>
   (await $.ui.panes()).some(pane => pane.id === PANE)
 
@@ -306,6 +319,7 @@ const tick = async ($: EngineInterface): Promise<void> => {
   await flush($)
   await dozeOff($)
   await tellOthers($)
+  await followLook($)
   await seatBuddy($)
 
   if (!(await isPaneOpen($))) {

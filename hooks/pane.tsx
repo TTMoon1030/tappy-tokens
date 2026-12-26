@@ -36,7 +36,7 @@ import { CHECKED_ON, CURRENT, SOURCE, WRITE_1H, WRITE_5M, nameOf, priceOf } from
 import type { Price } from './prices'
 import { tally } from './live'
 import { FACES, filmOf, robot } from './robot'
-import { alarmWords, alarms, drawSimple, langPicker, seats } from './simple'
+import { alarmWords, alarms, drawSimple, langPicker, seats, sizeNote, sizePicker } from './simple'
 import { ACCENT, FULL, GRAY, capsule, columns, playOnce, ring, roomFor, rowsFor } from './shapes'
 import type { Part } from './shapes'
 import { KINDS, costOf, spendOfTask, sum, tokensOf, usdOf } from './tally'
@@ -710,6 +710,15 @@ const settingsTab = (ui: Ui, scene: Scene) => {
             : say('隨時輸入 /tappy 打開面板。', 'Type /tappy any time to open this panel.')}
         </Text>
       </Box>
+      {look.seat !== 'off' && scene.Svg !== undefined && (
+        <Box flexDirection="column" gap="xs">
+          {section(say('踢踢的大小', 'Tappy’s size'))}
+          {sizePicker(ui, scene)}
+          <Text size="caption" dimColor>
+            {sizeNote()}
+          </Text>
+        </Box>
+      )}
       <Box flexDirection="column" gap="xs">
         {section(say('用很多時提醒我', 'Tell me about heavy use'))}
         {picker(ui, 'alarm', alarms(), look.alarm, alarm => scene.choose({ alarm }))}
@@ -959,16 +968,25 @@ const portrait = (scene: BuddyScene, size: number, alt: string) => {
   )
 }
 
-/** 只有 40 像素的地方：專用的小頭像，不放縮小的全身。 */
+/** 原本大小（100%）的小頭像和浮動小視窗，像素。 */
+const BADGE = 40
+const BUDDY = 128
+
+/** 旁邊的字跟著圖一起放大；app 只有這五種字級。 */
+const letters = (size: number): 'caption' | 'footnote' | 'body' | 'heading' | 'title' =>
+  size < 120 ? 'caption' : size < 150 ? 'footnote' : size < 180 ? 'body' : size < 220 ? 'heading' : 'title'
+
+/** 輸入框上方：專用的小頭像，不放縮小的全身。 */
 const small = (scene: BuddyScene) => {
-  const { Svg, mood, week } = scene
+  const { Svg, mood, week, look } = scene
+  const pixels = Math.round((BADGE * look.size) / 100)
   const film = filmOf({
     ...mood,
     kind: caller(scene) === undefined ? mood.kind : 'wait',
     left: week && 1 - week.percentUsed / 100,
   })
 
-  return Svg !== undefined && <Svg source={badge(film)} alt={say('踢踢', 'Tappy')} width={40} height={40} />
+  return Svg !== undefined && <Svg source={badge(film)} alt={say('踢踢', 'Tappy')} width={pixels} height={pixels} />
 }
 
 /** 輸入框上方：踢踢加一句話，按下去開關面板。 */
@@ -989,7 +1007,7 @@ export const drawButton = (
     <Button key="toggle" label={label} onPress={toggle}>
       <Box alignItems="center" gap={0.75}>
         {small(scene)}
-        <Text size="caption" tabular weight={isCalling(scene) ? 'semibold' : 'regular'}>
+        <Text size={letters(scene.look.size)} tabular weight={isCalling(scene) ? 'semibold' : 'regular'}>
           {label}
         </Text>
       </Box>
@@ -1003,8 +1021,8 @@ export const drawBuddy = ({ Box, Text }: Ui, scene: BuddyScene) => {
 
   return (
     <Box flexDirection="column" alignItems="center" gap="xs">
-      {scene.Svg === undefined ? <Text>{FACES[isCalling(scene) ? 'wait' : scene.mood.kind]}</Text> : portrait(scene, 128, say('踢踢', 'Tappy'))}
-      <Text size="caption" tabular weight={isCalling(scene) ? 'semibold' : 'regular'}>
+      {scene.Svg === undefined ? <Text>{FACES[isCalling(scene) ? 'wait' : scene.mood.kind]}</Text> : portrait(scene, Math.round((BUDDY * scene.look.size) / 100), say('踢踢', 'Tappy'))}
+      <Text size={letters(scene.look.size)} tabular weight={isCalling(scene) ? 'semibold' : 'regular'}>
         {words(scene)}
       </Text>
     </Box>

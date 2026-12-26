@@ -514,6 +514,44 @@ export const langPicker = (ui: Ui, scene: Scene) =>
     scene.choose({ lang, ...(scene.look.hasPlan === false && { isTwd: lang === 'zh' }) }),
   )
 
+/** 踢踢可以縮到多小、放到多大（百分比），按一下變多少。 */
+export const SMALLEST = 50
+export const LARGEST = 250
+const SIZE_STEP = 10
+
+const sizes = (): readonly Option<string>[] => [
+  ['70', say('小', 'Small')],
+  ['100', say('中', 'Medium')],
+  ['150', say('大', 'Large')],
+  ['200', say('特大', 'Huge')],
+]
+
+/** 調踢踢的大小：先選個大概，再用 − + 微調；輸入框上方那顆會馬上跟著變。 */
+export const sizePicker = (ui: Ui, scene: Scene) => {
+  const { Box, Button, Text } = ui
+  const { size } = scene.look
+  const resize = (to: number) => scene.choose({ size: Math.min(LARGEST, Math.max(SMALLEST, to)) })
+
+  return (
+    <Box flexDirection="column" gap="xs">
+      {picker(ui, 'size', sizes(), String(size), held => resize(Number(held)))}
+      <Box gap="sm" alignItems="center">
+        <Button key="size-less" label="−" onPress={() => resize(size - SIZE_STEP)} />
+        <Text tabular weight="semibold">
+          {`${size}%`}
+        </Text>
+        <Button key="size-more" label="+" onPress={() => resize(size + SIZE_STEP)} />
+      </Box>
+    </Box>
+  )
+}
+
+export const sizeNote = (): string =>
+  say(
+    `圖和旁邊的字一起變，從 ${SMALLEST}% 到 ${LARGEST}%。看著踢踢調，按了馬上變。`,
+    `The picture and the text next to it change together, from ${SMALLEST}% to ${LARGEST}%. Watch Tappy while you press.`,
+  )
+
 /** 第一次打開：先問方案，不然金額會差好幾倍。 */
 const welcome = (ui: Ui, scene: Scene) =>
   card(
@@ -1165,6 +1203,7 @@ const setupTab = (ui: Ui, scene: Scene) => {
           ? say('可以拖到聊天區角落或側邊欄。', 'Drag it to a corner of the chat or to the sidebar.')
           : say('隨時輸入 /tappy 打開這裡。', 'Type /tappy any time to open this panel.'),
       )}
+      {look.seat !== 'off' && scene.Svg !== undefined && section(say('踢踢的大小', 'Tappy’s size'), sizePicker(ui, scene), sizeNote())}
       {section(
         say('用很多時提醒我', 'Tell me about heavy use'),
         picker(ui, 'alarm', alarms(), look.alarm, alarm => scene.choose({ alarm })),
