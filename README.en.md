@@ -25,6 +25,7 @@ While a task runs, it types frantically across several devices. Click it to see 
 - **Usage per task**: this chat, each task and each stage, updated as it runs.
 - **In money you actually pay**: your plan's monthly fee split by weekly usage, or API prices if you pay per token.
 - **One robot for all your chats**: see which others are running or waiting for you.
+- **Any size you like**: shrink Tappy above the prompt box to 50%, or grow it to 250%.
 - **Heads-up on heavy tasks**: a notice for every 5% of the weekly limit one task uses. It never stops a task.
 - **Costs no tokens itself**: no model calls, no network, nothing added to your conversation.
 
@@ -101,6 +102,18 @@ claude plugin install tappy-tokens@tappy-tokens
 ### What Tappy is telling you
 
 ![Tappy's ten faces](docs/images/faces-en.webp)
+
+### Make Tappy bigger or smaller
+
+<img src="docs/images/size-en.webp" width="960" alt="Pressing Large, Huge, Small, Medium and + in Settings; Tappy and the text next to it change size right away">
+
+Press Tappy to open the panel → **Settings** → **Tappy’s size**:
+
+- Pick **Small, Medium, Large or Huge**, then fine-tune with **−** and **+**, 10% per press.
+- It changes right away and is remembered. Other open chats follow within about 15 seconds.
+- Tappy can also be a small floating widget, which uses the same size, or be hidden.
+
+> The width of the panel on the right belongs to Claude Code: drag its edge with the mouse. Terminals can't show pictures, so Tappy is a text face there, such as `[•‿•]`, with no size to set.
 
 ## Privacy
 
