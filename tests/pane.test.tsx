@@ -181,6 +181,8 @@ type World = ReturnType<typeof engine>['world']
 
 const API = { settings: { basis: 'api', isExpert: true } }
 const EXPERT = { settings: { isExpert: true } }
+/** 還沒選過任何設定，但語言固定是中文；完全沒有設定的話會照電腦猜，在英文系統上就變成英文。 */
+const FIRST = { settings: {} }
 
 const start = ($: Engine) =>
   $.session.start({ cwd: 'D:\\work\\rx', surface: 'desktop', isInteractive: true })
@@ -906,7 +908,7 @@ const slip = (id: string, kind: MoodKind, at: number, more: object = {}) =>
   }) })
 
 test('一隻看全部：把自己的狀態告訴別的對話，閒下來或關掉就收回', async ($, on) => {
-  const { world, clock } = engine(on, {}, {})
+  const { world, clock } = engine(on, {}, FIRST)
   on('session.end', (_, e) => ({ sessionId: e.sessionId }))
   await start($)
   const mine = () => JSON.parse(world.files[`${LIVE}/s1.json`] ?? 'null')
@@ -935,7 +937,7 @@ test('一隻看全部：這裡沒事時替別的對話舉手；過期的不算�
   const { world, clock } = engine(on, {
     ...slip('a', 'work', START), ...slip('b', 'wait', START), ...slip('c', 'work', START - 200_000),
     ...slip('d', 'done', START - 2 * 3_600_000), [`${LIVE}/壞掉.json`]: '{',
-  }, {})
+  }, FIRST)
   await start($)
   const button = await $.ui.mount({ ...band, surface: 'desktop' })
   const label = async () => String((await button.find({ key: 'toggle' }))?.props['label'])
@@ -964,7 +966,7 @@ test('一隻看全部：這裡沒事時替別的對話舉手；過期的不算�
 })
 
 test('平常的版本看得到 token：首頁、這個對話、本週，四種介面都畫得出來；可以切到完整數據再切回來', async ($, on) => {
-  const { world, clock } = engine(on, {}, {})
+  const { world, clock } = engine(on, {}, FIRST)
   world.week = 7
   await start($)
   await ask($, world, '第一件事', 5_000_000, 't1')
@@ -1077,7 +1079,7 @@ const savedStages = (world: World) =>
     task.stages.map(one => [one.name, one.steps, one.spend.output.tokens]))
 
 test('照 Claude 的步驟清單切階段：列清單前的併成一段，子代理算在派它的階段，下一件事重新算', async ($, on) => {
-  const { world } = engine(on, {}, {})
+  const { world } = engine(on, {}, FIRST)
   await start($)
   await $.turn.start({ turnId: 't1', text: '做一個網站' })
   world.tools = ['Read']
@@ -1140,7 +1142,7 @@ test('舊的任務沒有階段，會從對話紀錄補上；同一則回應的�
     [SAVED]: JSON.stringify({ version: 1, id: 's1', folder: 'rx', note: '', tasks: [old] }),
     [`${HOME}/tappy-tokens/o1.json`]: JSON.stringify({ version: 1, id: 'o1', folder: 'rx', note: '', tasks: [old, storedTask('紀錄不見了', START - 1000, 1)] }),
     [`${HOME}/projects/D--other/o1.jsonl`]: log,
-  }, {})
+  }, FIRST)
   await start($)
   await clock.advance(2000)
   expect(savedStages(world)).toEqual([[['開始前的了解', 1, 1000], ['寫報告', 2, 2000]]])
@@ -1208,7 +1210,7 @@ test('對話用側邊欄的名稱；帳號百分比證明額度估太低時自�
 })
 
 test('第一次打開先問方案；用 API 付費的沒有週額度，也不提醒', async ($, on) => {
-  const { world } = engine(on, {}, {})
+  const { world } = engine(on, {}, FIRST)
   await start($)
   await ask($, world, '第一件事', 10_000_000, 't1')
   const ui = await $.ui.mount({ ...pane(), surface: 'desktop' })
@@ -1309,7 +1311,7 @@ test('跟前一週比的說法', () => {
 
 test('一件事每多用掉一週額度的 5% 提醒一次；小幫手用的算在派它的那件事；可以關掉', async ($, on) => {
   // 活動期間算一半：1000 萬輸出是 US$200，等於 2045 的 4.9%。
-  const { world } = engine(on, {}, {})
+  const { world } = engine(on, {}, FIRST)
   await start($)
   await $.turn.start({ turnId: 't1', text: '大工程' })
   await step($, world, 10_000_000, 't1')
@@ -1346,7 +1348,7 @@ test('一件事每多用掉一週額度的 5% 提醒一次；小幫手用的算�
 })
 
 test('對話太長：做完事提醒一次，按一下就整理；在跑的時候不給按', async ($, on) => {
-  const { world } = engine(on, {}, {})
+  const { world } = engine(on, {}, FIRST)
   await start($)
   await ask($, world, '第一件事', 1000, 't1')
   const ui = await $.ui.mount({ ...pane(), surface: 'desktop' })
