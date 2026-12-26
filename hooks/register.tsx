@@ -15,6 +15,7 @@ import {
   startTask,
 } from './book'
 import { importOld, loadPast, loadViewed, stampOf } from './history'
+import { guess, say, speak } from './lang'
 import { leave, lookAround, readOthers, share } from './live'
 import type { Week } from './pace'
 import { allowanceOf, learnFrom } from './plans'
@@ -23,7 +24,7 @@ import { drawBuddy, drawButton, drawPane } from './pane'
 import { mentionLength, noteCompacted, readTidying, resetTidying, tidy } from './tidy'
 
 const PANE = 'tappy-tokens'
-const TITLE = '踢踢 Tappy Tokens'
+const title = (): string => say('踢踢 Tappy Tokens', 'Tappy Tokens')
 
 /** 踢踢的浮動小視窗；展開它就是整個面板。 */
 const BUDDY = 'tally'
@@ -36,6 +37,7 @@ const importing = atom({ plugin: 'tappy-tokens', key: 'importing' } as const, nu
 const look = atom(
   { plugin: 'tappy-tokens', key: 'look' } as const,
   {
+    lang: 'zh',
     tab: 'now',
     open: null,
     isTwd: true,
@@ -50,7 +52,7 @@ const look = atom(
     isExpert: false,
     enteredAt: 0,
   },
-  { shape: 'look-7' },
+  { shape: 'look-8' },
 )
 
 /** 上次算「所有對話」時，存檔資料夾的樣子。 */
@@ -111,7 +113,7 @@ const refreshPast = async ($: EngineInterface): Promise<void> => {
   } catch (error) {
     const none = { usd: 0, share: 0, tokens: 0, fresh: 0 }
     const thisWeek = { weeksAgo: 0, since: 0, until: 0, days: [], isSinceReset: false, total: none, rows: [], typical: 0, helpers: { usd: 0, share: 0, tokens: 0 }, saving: 0 }
-    const problem = `讀不到用量紀錄：${String(error)}`
+    const problem = say(`讀不到用量紀錄：${String(error)}`, `Couldn’t read the usage records: ${String(error)}`)
     await update($, past, held => ({
       ...(held ?? { rows: [], today: none, week: none, month: none, days: [], thisWeek }),
       problem,
@@ -198,7 +200,7 @@ const seatBuddy = async ($: EngineInterface): Promise<void> => {
   const isOpen = (await $.ui.panes()).some(pane => pane.id === BUDDY)
 
   if (isWanted && !isOpen) {
-    await $.ui.open({ id: BUDDY, title: TITLE, placement: 'widget' })
+    await $.ui.open({ id: BUDDY, title: title(), placement: 'widget' })
   } else if (!isWanted && isOpen) {
     await $.ui.close({ id: BUDDY })
   }
@@ -208,9 +210,10 @@ const seatBuddy = async ($: EngineInterface): Promise<void> => {
 const choose = async ($: EngineInterface, choice: Choice): Promise<void> => {
   const hasPlan = (await read($, look)).hasPlan === true || choice.plan !== undefined || choice.isPaygo === true
   const held = await update($, look, before => ({ ...before, ...choice, hasPlan }))
-  const { isTwd, rate, basis, plan, isPaygo, allowances, learned, sort, seat, alarm, isExpert } = held
+  speak(held.lang)
+  const { lang, isTwd, rate, basis, plan, isPaygo, allowances, learned, sort, seat, alarm, isExpert } = held
   await $.store.set('settings', {
-    isTwd, rate, basis, plan, hasPlan, isPaygo, allowances, sort, seat, alarm, isExpert, ...(learned && { learned }),
+    lang, isTwd, rate, basis, plan, hasPlan, isPaygo, allowances, sort, seat, alarm, isExpert, ...(learned && { learned }),
   })
 
   if (choice.seat !== undefined) {
@@ -230,7 +233,7 @@ const setRate = async ($: EngineInterface, text: string): Promise<void> => {
   if (rate > 0 && rate < 1000) {
     await choose($, { rate })
   } else {
-    $.ui.toast('匯率要填數字，例如 33.1')
+    $.ui.toast(say('匯率要填數字，例如 33.1', 'Enter the exchange rate as a number, for example 33.1'))
   }
 }
 
@@ -241,7 +244,7 @@ const setAllowance = async ($: EngineInterface, text: string): Promise<void> => 
   if (allowance > 0 && allowance < 1_000_000) {
     await choose($, { allowances: { ...allowances, [plan]: allowance } })
   } else {
-    $.ui.toast('一週總用量要填美元數字，例如 2045')
+    $.ui.toast(say('一週總用量要填美元數字，例如 2045', 'Enter the weekly total in US dollars, for example 2045'))
   }
 }
 
@@ -251,7 +254,11 @@ const restoreLook = async ($: EngineInterface): Promise<void> => {
   // 沒有 hasPlan 的是舊版留下的設定，那時候改任何設定都會連方案一起存。
   const hasPlan = choices?.hasPlan ?? choices?.plan !== undefined
 
-  await update($, look, held => ({ ...held, ...choices, hasPlan }))
+  // 有英文版以前就在用的人，設定裡沒有語言，維持中文；第一次用的才照電腦猜，幣別跟著語言。
+  const first = guess()
+  const fresh = choices === undefined ? { lang: first, isTwd: first === 'zh' } : { lang: 'zh' as const }
+  const held = await update($, look, before => ({ ...before, ...fresh, ...choices, hasPlan }))
+  speak(held.lang)
 }
 
 const isPaneOpen = async ($: EngineInterface): Promise<boolean> =>
@@ -262,7 +269,7 @@ const openPane = async ($: EngineInterface): Promise<void> => {
   await restoreLook($)
   await update($, look, before => ({ ...before, weeksAgo: 0 }))
   const held = await enterTab($, (await read($, look)).tab)
-  await $.ui.open({ id: PANE, title: TITLE })
+  await $.ui.open({ id: PANE, title: title() })
 
   // 先打開再算合計，紀錄多的時候才不會按了沒反應。
   if (needsPast(held)) {
@@ -315,12 +322,12 @@ const tick = async ($: EngineInterface): Promise<void> => {
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
+    await restoreLook($)
     await $.command.register({
       name: 'tappy-tokens',
       aliases: ['tappy'],
-      description: '打開踢踢 Tappy Tokens：每次任務用了多少 token、換算多少錢',
+      description: say('打開踢踢 Tappy Tokens：每次任務用了多少 token、換算多少錢', 'Open Tappy Tokens: tokens and cost of every task'),
     })
-    await restoreLook($)
     // 上次補算到一半就重新載入的話，進度不會再動了。
     await update($, importing, () => null)
     await resetTidying($)
@@ -338,7 +345,7 @@ export const register: Register = on => {
     await openPane($)
 
     // 只給人看，不放進 Claude 讀的內容，才不會為了看用量又花用量。
-    return { text: '踢踢來了，面板打開了。', isTextDisplayOnly: true }
+    return { text: say('踢踢來了，面板打開了。', 'Tappy is here. The panel is open.'), isTextDisplayOnly: true }
   })
 
   // 自己關掉小視窗的人，讓踢踢回到輸入框上方，才不會找不到。

@@ -1,6 +1,8 @@
 import type { MoodKind } from '../types'
 import { coffee } from './film/coffee'
 import { busy, calm, cheer, nap, screens, set, shade, wait } from './film/desk'
+import { count } from './format'
+import { say } from './lang'
 import { steps } from './robot'
 
 /**
@@ -127,17 +129,17 @@ const said = (text: string, size: number, fill: string, y: number): string =>
 
 const TICK = `<path d="M71 53l20 19 38-42" fill="none" stroke="${MINT}" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>`
 
-/** 每種情況，各面螢幕上顯示什麼。 */
-const SHOWN: Readonly<Record<Scene, Partial<Record<Glass, string>>>> = {
+/** 每種情況，各面螢幕上顯示什麼。上面有字，字跟著語言換，所以每次重新組。 */
+const shownOn = (): Readonly<Record<Scene, Partial<Record<Glass, string>>>> => ({
   busy: { wide_left: `<g class="t">${code(10, 10.1, 160, 2)}</g>`, wide_right: chart, tablet: tiles, phone: pings, rack: lights },
   wait: {
     wide_left: `<g class="r"><circle cx="100" cy="50" r="33" fill="#ff4b45"/><path d="M100 32v22" stroke="#fff" stroke-width="9" stroke-linecap="round"/><circle cx="100" cy="68" r="5" fill="#fff"/></g>`,
-    wide_right: said('等你回覆', 36, '#fff', 63),
+    wide_right: said(say('等你回覆', 'Your turn'), 36, '#fff', 63),
     tablet: `<g opacity=".5">${tiles}</g>`,
     phone: `<g class="r">${bar(6, 12, 30, 18, '#ff4b45')}</g>`,
     rack: lights,
   },
-  cheer: { wide_left: TICK, wide_right: said('完成', 42, MINT, 65), phone: bar(6, 12, 30, 14, MINT), rack: lights },
+  cheer: { wide_left: TICK, wide_right: said(say('完成', 'Done'), 42, MINT, 65), phone: bar(6, 12, 30, 14, MINT), rack: lights },
   calm: {
     wide_left: `<g opacity=".55">${code(8, 11.2, 160, 1)}</g>`,
     wide_right: `<g opacity=".55">${chart}</g>`,
@@ -145,7 +147,7 @@ const SHOWN: Readonly<Record<Scene, Partial<Record<Glass, string>>>> = {
     rack: `<g opacity=".6">${lights}</g>`,
   },
   nap: { rack: `<circle cx="14" cy="13" r="2.6" fill="${MINT}" opacity=".7"/>` },
-}
+})
 
 /**
  * 瘋狂打字一圈的時間表，單位是第幾格；跟 art/render.py 的 YAW 一致。
@@ -199,7 +201,7 @@ export const office = (scene: Scene, phase: Phase): string => {
   const glass = (Object.keys(GLASS) as Glass[]).map(name => {
     const [w, h] = GLASS[name]
 
-    return `<svg x="0" y="0" width="600" height="250" overflow="visible"><g transform="matrix(${screens[name].join(',')})"><svg width="${w}" height="${h}">${SHOWN[scene][name] ?? ''}</svg></g></svg>`
+    return `<svg x="0" y="0" width="600" height="250" overflow="visible"><g transform="matrix(${screens[name].join(',')})"><svg width="${w}" height="${h}">${shownOn()[scene][name] ?? ''}</svg></g></svg>`
   })
 
   return [
@@ -258,6 +260,9 @@ const CUP = { width: 101, height: 140, last: 10 }
 /** 一杯多少錢；只拿來打比方。 */
 export const CUP_PRICE = 50
 
+/** 英文版的一杯冰咖啡，美元。 */
+export const CUP_DOLLARS = 4
+
 /** 最多畫這麼多杯，再多就只用文字說。 */
 const MOST_CUPS = 5
 
@@ -294,7 +299,7 @@ export const coffeeCups = (cups: number, isEntering: boolean): string => {
 
 // ---- 每天的長條 ----
 
-const DAY_NAMES = '日一二三四五六'
+const dayName = (day: number): string => say('日一二三四五六'.charAt(day), ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][day] ?? '')
 
 /** 長條上面的短數字：1,234 萬、1.2 億。 */
 const inTenThousands = (n: number): string =>
@@ -328,9 +333,9 @@ export const dayBars = (
       const name = !hasToday
         ? `${day.getMonth() + 1}/${day.getDate()}`
         : isToday
-          ? '今天'
-          : DAY_NAMES[day.getDay()]
-      const shown = tokens > 0 ? inTenThousands(tokens) : ''
+          ? say('今天', 'Today')
+          : dayName(day.getDay())
+      const shown = tokens > 0 ? say(inTenThousands, count)(tokens) : ''
 
       return `<text x="${(x + width / 2).toFixed(1)}" y="${(132 - tall + 22).toFixed(1)}" font-family="system-ui,sans-serif" font-size="16" text-anchor="middle" fill="${GRAY}">${shown}</text><rect class="g" style="animation-delay:${i * 35}ms" x="${x.toFixed(1)}" y="${(162 - tall).toFixed(1)}" width="${width.toFixed(1)}" height="${tall.toFixed(1)}" rx="${Math.min(9, tall / 2)}" fill="${isToday ? 'url(#y)' : GRAY}" fill-opacity="${isToday ? 1 : tokens > 0 ? 0.42 : 0.2}"/><text x="${(x + width / 2).toFixed(1)}" y="189" font-family="'Microsoft JhengHei UI','PingFang TC',sans-serif" font-size="19" text-anchor="middle" fill="${isToday ? '#e8602f' : GRAY}" font-weight="${isToday ? 800 : 500}">${name}</text>`
     }),

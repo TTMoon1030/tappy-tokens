@@ -28,7 +28,7 @@
 
 ![三種狀態：正在寫檔案、等你回覆、做完了](docs/images/states.png)
 
-> 介面目前只有繁體中文。這是個人作品，跟 Anthropic 沒有關係，也沒有經過 Anthropic 認可。金額都是估計，不是帳單。
+> 介面有繁體中文和英文，在「設定」裡切換。這是個人作品，跟 Anthropic 沒有關係，也沒有經過 Anthropic 認可。金額都是估計，不是帳單。
 
 ## 安裝
 
@@ -46,7 +46,7 @@ claude plugin install tappy-tokens@tappy-tokens
 
 **2. 開一個新對話**：踢踢會出現在輸入框上方。
 
-**3. 按牠一下**，或輸入 `/tappy`：第一次請先選你的方案（Pro、Max、Ultra 或 API 付費），金額才會準。
+**3. 按牠一下**，或輸入 `/tappy`：第一次請先選語言和你的方案（Pro、Max、Ultra 或 API 付費），金額才會準。
 
 <details>
 <summary>其他安裝方式、更新、移除</summary>
@@ -67,7 +67,7 @@ claude plugin install tappy-tokens@tappy-tokens
 | **首頁** | 現在在做什麼、這件事和整個對話用了多少、其他對話、本週額度還剩多少 |
 | **這個對話** | 每件事和每個階段各用多少；對話太長時可以一鍵整理 |
 | **本週** | 每個對話、每天各用多少，可以往前翻三週；換方案夠不夠用 |
-| **設定** | 方案、幣別、踢踢待在哪、用多少要提醒 |
+| **設定** | 語言、方案、幣別、踢踢待在哪、用多少要提醒 |
 
 **新內容**是 Claude 寫的和第一次讀進來的；**重讀前文**是每走一步都要把之前的對話再讀一次。長對話大多是重讀，單價低很多，所以分開列。
 
@@ -115,6 +115,7 @@ claude --plugin-dir .        用這個資料夾的版本開一個對話
 ```
 
 - 出新模型或改價：`hooks/prices.ts`；方案費用和週額度：`hooks/plans.ts`。
+- 介面文字：中英文寫在一起，像 `say('中文', 'English')`，說明在 `hooks/lang.ts`。
 - 造型和動畫：[踢踢怎麼來的](docs/character.md)。
 
 [回報問題](https://github.com/TTMoon1030/tappy-tokens/issues)請附上作業系統、`claude --version`，和（遮掉個資的）畫面。

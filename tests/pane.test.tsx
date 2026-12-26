@@ -2,6 +2,8 @@ import type { On } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
+import { count, duration } from '../hooks/format'
+import { guess, say, speak, stored, storedTitle } from '../hooks/lang'
 import { noteOf } from '../hooks/mood'
 import { filmOf, meterText, robot } from '../hooks/robot'
 import { dayBars, fuelGauge, office, sceneOf, stageDot, coffeeCups } from '../hooks/scenery'
@@ -1467,4 +1469,127 @@ test('舊格式的狀態當作沒有', async ($, on) => {
   const ui = await $.ui.mount({ ...pane(), surface: 'desktop' })
   expect(await ui.find({ type: 'Text', text: /跟 Claude 說句話/ })).toBeDefined()
   await ui.unmount()
+})
+
+const HAN = /[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]/
+
+test('英文版：每一頁、每種狀態都沒有漏翻的中文；切換後下一個對話還記得', async ($, on) => {
+  const log = `${HOME}/projects/D--work/old.jsonl`
+  const { world, clock } = engine(on, {
+    [log]: row('user', 1, { content: 'Older task' }, { turnOrigin: 'human' }) +
+      row('assistant', 2, { id: 'o1', model: 'claude-opus-5-6', content: [], usage: { output_tokens: 900_000 } }),
+    // 別的對話留的紙條存中文。
+    [`${HOME}/tappy-tokens/live/s9.json`]: JSON.stringify({
+      id: 's9', title: 'Other chat', folder: 'api', kind: 'work', note: '跑指令', helpers: 0, at: START,
+      task: { ...usedTask('Other task', START, 400_000), runningSince: START },
+    }),
+  }, { settings: { plan: 'max' } })
+  world.week = 85
+  world.tokens = 420_000
+  world.cwd = 'D:\\work\\site'
+  await start($)
+  const ui = await $.ui.mount({ ...pane(), surface: 'desktop' })
+  const button = await $.ui.mount({ plugin: 'tappy-tokens', component: 'AbovePrompt', surface: 'desktop', props: { hasSurvey: false } } as never)
+  await ui.press({ key: 'tab-settings' })
+  await ui.press({ key: 'lang-en' })
+
+  const leaks = async () => {
+    const seen: string[] = []
+
+    for (const drawn of [ui, button]) {
+      for (const type of ['Text', 'Button', 'Link', 'Input', 'Svg']) {
+        for (const one of await drawn.findAll({ type })) {
+          const source = String(one.props['source'] ?? '')
+          const said = [...source.matchAll(/<text[^>]*>([^]*?)<\/text>/g)].map(found => found[1] ?? '')
+          seen.push(one.text ?? '', String(one.props['label'] ?? ''), String(one.props['alt'] ?? ''), String(one.props['submitLabel'] ?? ''), ...said)
+        }
+      }
+    }
+
+    // 語言選單本來就兩種語言都寫。
+    return [...new Set(seen)].filter(text => HAN.test(text) && !/^(繁體中文|語言 Language)$/.test(text))
+  }
+
+  const everyPage = async () => {
+    for (const tab of ['now', 'talk', 'past', 'settings']) {
+      if ((await ui.find({ key: `tab-${tab}` })) !== undefined) {
+        await ui.press({ key: `tab-${tab}` })
+        expect([tab, await leaks()]).toEqual([tab, []])
+      }
+    }
+  }
+
+  await everyPage()
+  await ask($, world, 'Build the page', 9_000_000, 't1')
+  await everyPage()
+  await $.turn.start({ turnId: 't2', text: 'Check the page' })
+  await $.turn.start({ turnId: 'a1', text: 'Look around', agentId: 'agent-1' })
+  await step($, world, 8_000_000, 't2')
+  await everyPage()
+  await $.session.state({ status: 'waiting' } as never)
+  await everyPage()
+  await finish($, 't2', 5_000)
+  await clock.advance(6_000)
+  await ui.press({ key: 'tab-past' })
+
+  for (const back of ['1', '2', '3']) {
+    await ui.press({ key: `week-${back}` })
+    expect(await leaks()).toEqual([])
+  }
+
+  await ui.press({ key: 'tab-settings' })
+  await ui.press({ key: 'mode' })
+  await everyPage()
+  expect(world.toasts.filter(text => HAN.test(text))).toEqual([])
+  expect(world.toasts.length).toBeGreaterThan(0)
+  expect(world.notices.filter(({ text }) => HAN.test(text))).toEqual([])
+
+  // 換一個對話還是英文；換回中文也行。
+  await ui.unmount()
+  await button.unmount()
+  world.id = 's2'
+  await start($)
+  const later = await $.ui.mount({ ...pane(), surface: 'desktop' })
+  expect(await later.find({ type: 'Button', text: 'Settings' })).toBeDefined()
+  await later.press({ key: 'tab-settings' })
+  await later.press({ key: 'lang-zh' })
+  expect(await later.find({ type: 'Button', text: '繁體中文' })).toBeDefined()
+  expect(await later.find({ key: 'lang-en' })).toBeDefined()
+  await later.unmount()
+})
+
+test('第一次安裝照電腦猜語言，幣別跟著；舊的使用者維持中文', async ($, on) => {
+  engine(on, {}, {})
+  await start($)
+  const ui = await $.ui.mount({ ...pane(), surface: 'desktop' })
+  const isChinese = guess() === 'zh'
+  expect((await ui.find({ key: `lang-${isChinese ? 'zh' : 'en'}` }))?.props['variant']).toBe('primary')
+  // 還沒選方案時換語言，幣別一起換。
+  await ui.press({ key: 'lang-en' })
+  expect(await ui.find({ type: 'Button', text: 'Home' })).toBeDefined()
+  await ui.press({ key: 'tab-settings' })
+  expect((await ui.find({ key: 'currency-usd' }))?.props['variant']).toBe('primary')
+  await ui.unmount()
+})
+
+test('英文的數字、時間和存成中文的短詞', () => {
+  speak('en')
+
+  try {
+    expect([0, 9_999, 12_345, 82_000, 999_400, 999_600, 18_770_000, 132_000_000, 1_320_000_000].map(count)).toEqual([
+      '0', '9,999', '12.3K', '82K', '999K', '1M', '18.8M', '132M', '1.3B',
+    ])
+    expect([45_000, 240_000, 3_900_000].map(duration)).toEqual(['45 sec', '4 min', '1 h 5 min'])
+    // 每一種「正在做什麼」都要有英文。
+    const notes = [['Read'], ['Edit'], ['Bash'], ['WebSearch'], ['Agent'], ['browser'], ['Skill'], []].map(noteOf)
+    expect([...notes, '寫回答', '開始前的了解', '小幫手', '（自動執行）'].filter(note => HAN.test(stored(note)))).toEqual([])
+    expect(storedTitle('排程：daily report')).toBe('Scheduled: daily report')
+    expect(storedTitle('my own words')).toBe('my own words')
+    expect(office('wait', 'day')).toContain('Your turn')
+    expect(office('cheer', 'day')).toContain('>Done<')
+  } finally {
+    speak('zh')
+  }
+
+  expect(say('中', 'en')).toBe('中')
 })

@@ -1,15 +1,16 @@
-import type { LiveRow, Look, Past, PlanId, Stage, Task, ThisWeek, Viewed, WeekRow } from '../types'
+import type { Lang, LiveRow, Look, Past, PlanId, Stage, Task, ThisWeek, Viewed, WeekRow } from '../types'
 import { isHeavy } from './alarm'
 import { badge } from './badge'
 import { clock, count, fit, money, percent, startOfDay } from './format'
 import { add, totalOf } from './history'
+import { capital, many, say, stored, storedTitle } from './lang'
 import { paceOf } from './pace'
 import type { Week } from './pace'
 import type { Option, Scene, Ui } from './pane'
 import { picker } from './pane'
 import { PLANS, PLAN_IDS, correction, shareOn, weekFraction } from './plans'
 import { filmOf } from './robot'
-import { COLORS, CUP_PRICE, coffeeCups, dayBars, fuelGauge, meterBar, office, phaseOf, sceneOf, stageDot } from './scenery'
+import { COLORS, CUP_DOLLARS, CUP_PRICE, coffeeCups, dayBars, fuelGauge, meterBar, office, phaseOf, sceneOf, stageDot } from './scenery'
 import type { Slice } from './scenery'
 import { FULL, columnsFor, playOnce, roomFor, rowsFor } from './shapes'
 import { isLong } from './tidy'
@@ -76,61 +77,72 @@ const card = ({ Box }: Ui, ...children: unknown[]) => (
   </Box>
 )
 
-const WEEKDAYS = '日一二三四五六'
+const weekday = (day: number): string =>
+  say(`週${'日一二三四五六'.charAt(day)}`, ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][day] ?? '')
 
-/** 今天 14:20、明天 14:20、週四 14:20；一週以外寫日期。 */
+/** 今天 14:20、明天 14:20、週四 14:20；一週以外寫日期。英文是小寫，放在開頭要用 capital。 */
 export const when = (at: number, now: number): string => {
   const day = new Date(at)
   const time = `${String(day.getHours()).padStart(2, '0')}:${String(day.getMinutes()).padStart(2, '0')}`
   const away = Math.round((startOfDay(at) - startOfDay(now)) / 86_400_000)
-  const near = { '-1': '昨天', '0': '今天', '1': '明天' }[String(away)]
+  const near = { '-1': say('昨天', 'yesterday'), '0': say('今天', 'today'), '1': say('明天', 'tomorrow') }[String(away)]
 
-  return `${near ?? (Math.abs(away) < 7 ? `週${WEEKDAYS[day.getDay()]}` : `${day.getMonth() + 1}/${day.getDate()}`)} ${time}`
+  return `${near ?? (Math.abs(away) < 7 ? weekday(day.getDay()) : `${day.getMonth() + 1}/${day.getDate()}`)} ${time}`
 }
 
-/** 把金額講成大冰美。 */
+/** 把金額講成大冰美。英文是小寫，放在開頭要用 capital。 */
 export const inCoffee = (cups: number): string =>
   cups === 0
-    ? '還沒花到'
+    ? say('還沒花到', 'nothing spent yet')
     : cups < 0.1
-      ? '不到一口大冰美'
-      : `約 ${cups < 10 ? cups.toFixed(1) : Math.round(cups)} 杯大冰美`
+      ? say('不到一口大冰美', 'less than a sip of iced coffee')
+      : say(`約 ${cupCount(cups)} 杯大冰美`, `about ${cupCount(cups)} iced ${cupCount(cups) === '1.0' ? 'coffee' : 'coffees'}`)
 
-const cupsOf = (usd: number, look: Look): number => (usd * look.rate) / CUP_PRICE
+const cupCount = (cups: number): string => (cups < 10 ? cups.toFixed(1) : String(Math.round(cups)))
+
+const cupsOf = (usd: number, look: Look): number => say((usd * look.rate) / CUP_PRICE, usd / CUP_DOLLARS)
 
 /** 這週的額度夠不夠，用一句話說完。 */
 export const fuelWords = (week: Week, now: number): string => {
   const pace = paceOf(week, now)
   const refill = Date.parse(week.resetsAt ?? '')
-  const refills = Number.isNaN(refill) ? '重置時' : when(refill, now)
+  const refills = Number.isNaN(refill) ? say('重置時', 'at the reset') : when(refill, now)
 
   if (week.percentUsed >= 100) {
-    return `這週的額度用完了，${refills} 會補滿。`
+    return say(`這週的額度用完了，${refills} 會補滿。`, `This week’s limit is used up. It refills ${refills}.`)
   }
 
   if (pace?.runsOutAt !== undefined) {
-    return `照這個速度，${when(pace.runsOutAt, now)} 就會用完，先挑重要的做。`
+    const empty = when(pace.runsOutAt, now)
+
+    return say(
+      `照這個速度，${empty} 就會用完，先挑重要的做。`,
+      `At this pace you’ll run out ${empty}. Do the important work first.`,
+    )
   }
 
   if (pace?.level === 'fast' || pace?.level === 'risky') {
-    return `用得比平常快一點，${refills} 會補滿。`
+    return say(`用得比平常快一點，${refills} 會補滿。`, `Going a bit faster than usual. Refills ${refills}.`)
   }
 
-  return `很夠用，放心用。${refills} 會補滿。`
+  return say(`很夠用，放心用。${refills} 會補滿。`, `Plenty left, use it freely. Refills ${refills}.`)
 }
 
 /** 現在在做什麼。 */
 const statusWords = ({ mood, now }: Scene): string => {
-  const team = mood.helpers > 0 ? `，${mood.helpers} 個小幫手一起` : ''
+  const team = mood.helpers > 0 ? say(`，${mood.helpers} 個小幫手一起`, ` with ${many(mood.helpers, 'subagent')}`) : ''
 
   return {
-    idle: now.tasks.length === 0 ? '跟 Claude 說句話，踢踢就開工' : '在桌前待命，等你下一件事',
-    sleep: '沒事做，先休息一下',
-    think: `正在想怎麼做${team}`,
-    work: `正在${mood.note}${team}`,
-    wait: '等你回覆，回對話看一下',
-    done: '收工了，這件事做完了',
-    oops: '這次沒跑完',
+    idle:
+      now.tasks.length === 0
+        ? say('跟 Claude 說句話，踢踢就開工', 'Say something to Claude and Tappy starts working')
+        : say('在桌前待命，等你下一件事', 'At the desk, ready for the next task'),
+    sleep: say('沒事做，先休息一下', 'Nothing to do, taking a break'),
+    think: say(`正在想怎麼做${team}`, `Thinking${team}`),
+    work: say(`正在${mood.note}${team}`, `${capital(stored(mood.note))}${team}`),
+    wait: say('等你回覆，回對話看一下', 'Waiting for you. Check the chat.'),
+    done: say('收工了，這件事做完了', 'All done with this task'),
+    oops: say('這次沒跑完', 'This one stopped early'),
   }[mood.kind]
 }
 
@@ -161,7 +173,10 @@ const split = (ui: Ui, scene: Scene, fresh: number, tokens: number, most: number
       { share: fresh / Math.max(1, most), color: FRESH },
       { share: (tokens - fresh) / Math.max(1, most), color: REREAD },
     ],
-    `新內容 ${count(fresh)}，重讀前文 ${count(tokens - fresh)} token`,
+    say(
+      `新內容 ${count(fresh)}，重讀前文 ${count(tokens - fresh)} token`,
+      `New ${count(fresh)}, re-read ${count(tokens - fresh)} tokens`,
+    ),
     height,
   )
 
@@ -169,8 +184,8 @@ const legend = ({ Box, Text }: Ui, fresh: number, tokens: number) => (
   <Box gap="md" flexWrap="wrap">
     {(
       [
-        ['新內容', fresh, FRESH],
-        ['重讀前文', tokens - fresh, REREAD],
+        [say('新內容', 'New'), fresh, FRESH],
+        [say('重讀前文', 'Re-read'), tokens - fresh, REREAD],
       ] as const
     ).map(([name, n, color]) => (
       <Box gap={0.5}>
@@ -185,6 +200,9 @@ const legend = ({ Box, Text }: Ui, fresh: number, tokens: number) => (
   </Box>
 )
 
+/** 數字後面的單位；英文一律用複數。 */
+const tokenWord = (): string => say('token', 'tokens')
+
 const tokensIn = (task: Task): number => tokensOf(spendOfTask(task))
 
 /** 現在走到哪個階段：第 3 階段，共 7 個。 */
@@ -193,7 +211,10 @@ const whereNow = ({ now }: Scene): string | undefined => {
   const { plan } = now
 
   return plan !== undefined && plan.taskId === task?.id && task.runningSince !== null
-    ? `第 ${plan.at + 1}／${plan.items.length} 階段：${plan.items[plan.at] ?? ''}`
+    ? say(
+        `第 ${plan.at + 1}／${plan.items.length} 階段：${plan.items[plan.at] ?? ''}`,
+        `Stage ${plan.at + 1} of ${plan.items.length}: ${plan.items[plan.at] ?? ''}`,
+      )
     : undefined
 }
 
@@ -215,7 +236,7 @@ const trip = (ui: Ui, scene: Scene) => {
           ui,
           scene,
           250 / 600,
-          <Svg source={office(sceneOf(mood.kind), phaseOf(scene.at))} alt="踢踢的工作台" />,
+          <Svg source={office(sceneOf(mood.kind), phaseOf(scene.at))} alt={say('踢踢的工作台', 'Tappy’s desk')} />,
         )}
       <Box flexDirection="column" gap={0.25}>
         <Text size="heading" weight="semibold" {...(mood.kind === 'wait' && { color: COLORS.HOT })}>
@@ -229,24 +250,28 @@ const trip = (ui: Ui, scene: Scene) => {
       </Box>
       {last !== undefined && (
         <Box gap="sm">
-          {stat(ui, '這件事用了', `${count(last.tokens)}`, `token · ${money(last.usd, look)}`)}
-          {stat(ui, '整個對話', `${count(all.tokens)}`, `token · ${money(all.usd, look)}`)}
+          {stat(ui, say('這件事用了', 'This task'), `${count(last.tokens)}`, `${tokenWord()} · ${money(last.usd, look)}`)}
+          {stat(ui, say('整個對話', 'This chat'), `${count(all.tokens)}`, `${tokenWord()} · ${money(all.usd, look)}`)}
         </Box>
       )}
       {task !== undefined && isHeavy(task, look) && (
         <Text size="footnote" color={COLORS.HOT}>
-          這件事已經用掉一週額度的 {percent(weekFraction(task, look))}。
-          {task.runningSince !== null && '方向不對的話，現在停最省。'}
+          {say(
+            `這件事已經用掉一週額度的 ${percent(weekFraction(task, look))}。`,
+            `This task has used ${percent(weekFraction(task, look))} of your weekly limit.`,
+          )}
+          {task.runningSince !== null &&
+            say('方向不對的話，現在停最省。', ' If it’s going the wrong way, stopping now saves the most.')}
         </Text>
       )}
       {last !== undefined && (
         <Box>
-          <Button key="details" label="看每個階段用了多少" onPress={() => scene.show('talk')} />
+          <Button key="details" label={say('看每個階段用了多少', 'See usage by stage')} onPress={() => scene.show('talk')} />
         </Box>
       )}
       {now.note !== '' && (
         <Text size="caption" color="warning">
-          {now.note}
+          {storedTitle(now.note)}
         </Text>
       )}
     </Box>
@@ -256,13 +281,13 @@ const trip = (ui: Ui, scene: Scene) => {
 /** 別的對話在做什麼的短句。 */
 const doing = (row: LiveRow): string =>
   ({
-    wait: '等你回覆',
-    think: '正在想怎麼做',
-    work: `正在${row.note}`,
-    done: '做完了',
-    oops: '沒跑完',
-    idle: '待命',
-    sleep: '休息',
+    wait: say('等你回覆', 'Waiting for you'),
+    think: say('正在想怎麼做', 'Thinking'),
+    work: say(`正在${row.note}`, capital(stored(row.note))),
+    done: say('做完了', 'Done'),
+    oops: say('沒跑完', 'Stopped early'),
+    idle: say('待命', 'Ready'),
+    sleep: say('休息', 'Resting'),
   })[row.kind]
 
 /** 一隻看全部：別的對話現在的樣子，等你的排最前面。 */
@@ -279,9 +304,11 @@ const crowd = (ui: Ui, scene: Scene) => {
   return card(
     ui,
     <Box justifyContent="space-between">
-      <Text weight="semibold">其他對話</Text>
+      <Text weight="semibold">{say('其他對話', 'Other chats')}</Text>
       <Text size="caption" {...(waiting > 0 ? { color: COLORS.HOT } : { dimColor: true })}>
-        {waiting > 0 ? `${waiting} 個在等你` : `${others.length} 個`}
+        {waiting > 0
+          ? say(`${waiting} 個在等你`, `${waiting} waiting for you`)
+          : say(`${others.length} 個`, many(others.length, 'chat'))}
       </Text>
     </Box>,
     others.slice(0, 8).map(row => (
@@ -297,7 +324,7 @@ const crowd = (ui: Ui, scene: Scene) => {
             key={`live-${row.id}`}
             plain
             hover={{ underline: true }}
-            label={fit(row.title, Math.max(12, scene.columns - 20))}
+            label={fit(storedTitle(row.title), Math.max(12, scene.columns - say(20, 15)))}
             onPress={() => scene.viewRow({ ids: [row.id], title: row.title })}
           />
           <Text
@@ -309,7 +336,10 @@ const crowd = (ui: Ui, scene: Scene) => {
           </Text>
           {isHeavy(row.task, look) && (
             <Text size="caption" color={COLORS.HOT}>
-              這件事用掉一週的 {percent(weekFraction(row.task, look))}
+              {say(
+                `這件事用掉一週的 ${percent(weekFraction(row.task, look))}`,
+                `This task: ${percent(weekFraction(row.task, look))} of weekly limit`,
+              )}
             </Text>
           )}
         </Box>
@@ -330,23 +360,29 @@ const fuel = (ui: Ui, scene: Scene) => {
     return undefined
   }
 
+  // 面板窄的時候並排，字會被擠成一直條，所以改成上下排。
+  const isNarrow = scene.columns < 44
   const left = Math.max(0, 100 - week.percentUsed)
 
   return card(
     ui,
-    <Box gap="md" alignItems="center">
+    <Box
+      gap={isNarrow ? 'xs' : 'md'}
+      flexDirection={isNarrow ? 'column' : 'row'}
+      alignItems={isNarrow ? 'flex-start' : 'center'}
+    >
       {framed(ui, scene, {
         source: entrance(scene, isNew => fuelGauge(left / 100, isNew)),
-        alt: `額度錶：本週額度還剩 ${left}%`,
+        alt: say(`額度錶：本週額度還剩 ${left}%`, `Gauge: ${left}% of this week’s limit left`),
         width: 148,
         height: 85,
       })}
       <Box flexDirection="column" flexShrink={1} gap={0.25}>
         <Text size="caption" dimColor>
-          這週的 Claude 額度
+          {say('這週的 Claude 額度', 'Claude limit this week')}
         </Text>
         <Text size="title" weight="bold" tabular>
-          還剩 {left}%
+          {say(`還剩 ${left}%`, `${left}% left`)}
         </Text>
         <Text size="footnote">{fuelWords(week, at)}</Text>
       </Box>
@@ -366,25 +402,25 @@ const coffee = (ui: Ui, scene: Scene, past: Past) => {
     <Box justifyContent="space-between" alignItems="center" gap="sm">
       <Box flexDirection="column" gap={0.25} flexShrink={0}>
         <Text size="caption" dimColor>
-          今天一共
+          {say('今天一共', 'Today')}
         </Text>
         <Text size="title" weight="bold" tabular>
           {count(past.today.tokens)}
         </Text>
         <Text size="footnote">
-          token · {money(past.today.usd, look)}
+          {tokenWord()} · {money(past.today.usd, look)}
         </Text>
-        <Text size="footnote">{inCoffee(cups)}</Text>
+        <Text size="footnote">{capital(inCoffee(cups))}</Text>
       </Box>
       {framed(ui, scene, {
         source: entrance(scene, isNew => coffeeCups(cups, isNew)),
-        alt: inCoffee(cups),
+        alt: capital(inCoffee(cups)),
         width: shown * 42,
         height: 59,
       })}
     </Box>,
     <Text size="caption" dimColor>
-      一杯大冰美算 {CUP_PRICE} 元。
+      {say(`一杯大冰美算 ${CUP_PRICE} 元。`, `One iced coffee counts as US$${CUP_DOLLARS}.`)}
     </Text>,
   )
 }
@@ -392,7 +428,10 @@ const coffee = (ui: Ui, scene: Scene, past: Past) => {
 /** 額度快用完時，給一個省著用的建議。 */
 export const tipOf = (week: Week | undefined): string | undefined =>
   week !== undefined && week.percentUsed >= 80 && week.percentUsed < 100
-    ? '額度快見底了。簡單的事換成 Sonnet 或 Haiku 來做，可以用比較久。'
+    ? say(
+        '額度快見底了。簡單的事換成 Sonnet 或 Haiku 來做，可以用比較久。',
+        'Your limit is almost used up. Switch simple tasks to Sonnet or Haiku to make it last longer.',
+      )
     : undefined
 
 /** 對話太長，而且手上沒事在跑：可以整理。 */
@@ -403,13 +442,16 @@ const tidyButton = ({ Box, Button, Text }: Ui, scene: Scene) => (
   <Box flexDirection="column" gap="xs">
     <Box>
       {scene.isTidying ? (
-        <Text size="footnote">正在整理，大概要一兩分鐘…</Text>
+        <Text size="footnote">{say('正在整理，大概要一兩分鐘…', 'Compacting. This takes a minute or two…')}</Text>
       ) : (
-        <Button key="tidy" label="整理這個對話" onPress={scene.tidy} />
+        <Button key="tidy" label={say('整理這個對話', 'Compact this chat')} onPress={scene.tidy} />
       )}
     </Box>
     <Text size="caption" dimColor>
-      Claude 會把前面濃縮成摘要再接著做，細節可能會少一點。整理本身也會用一次額度。
+      {say(
+        'Claude 會把前面濃縮成摘要再接著做，細節可能會少一點。整理本身也會用一次額度。',
+        'Claude sums up everything so far and carries on. Some detail may be lost, and compacting itself uses some of your limit.',
+      )}
     </Text>
   </Box>
 )
@@ -419,9 +461,12 @@ const tooLong = (ui: Ui, scene: Scene) =>
   canTidy(scene) || scene.isTidying
     ? card(
         ui,
-        <ui.Text weight="semibold">這個對話很長了</ui.Text>,
+        <ui.Text weight="semibold">{say('這個對話很長了', 'This chat is very long')}</ui.Text>,
         <ui.Text size="footnote">
-          裝了 {count(scene.context.tokens ?? 0)} token，之後每走一步都要重讀這麼多。換話題就開新對話；要接著做，先整理一下。
+          {say(
+            `裝了 ${count(scene.context.tokens ?? 0)} token，之後每走一步都要重讀這麼多。換話題就開新對話；要接著做，先整理一下。`,
+            `It holds ${count(scene.context.tokens ?? 0)} tokens, and every step re-reads all of it. New topic? Start a new chat. Carrying on? Compact it first.`,
+          )}
         </ui.Text>,
         tidyButton(ui, scene),
       )
@@ -430,27 +475,27 @@ const tooLong = (ui: Ui, scene: Scene) =>
 const estimateNote = ({ Text }: Ui, look: Look) => (
   <Text size="caption" dimColor>
     {look.basis === 'plan'
-      ? '金額是把月費照用量分攤的估計，不會另外收費。'
+      ? say('金額是把月費照用量分攤的估計，不會另外收費。', 'Amounts are estimates: your monthly fee split by usage. You aren’t charged extra.')
       : look.isPaygo === true
-        ? '金額照官方 API 定價估算，實際以帳單為準。'
-        : '金額照官方 API 定價估算，用訂閱方案不會另外收費。'}
+        ? say('金額照官方 API 定價估算，實際以帳單為準。', 'Amounts are estimates at official API prices. Your bill has the actual cost.')
+        : say('金額照官方 API 定價估算，用訂閱方案不會另外收費。', 'Amounts are estimates at official API prices. On a subscription plan you aren’t charged extra.')}
   </Text>
 )
 
 const expertButton = ({ Box, Button }: Ui, scene: Scene) => (
   <Box>
-    <Button key="mode" label="看完整數據" onPress={() => scene.choose({ isExpert: true })} />
+    <Button key="mode" label={say('看完整數據', 'Full data')} onPress={() => scene.choose({ isExpert: true })} />
   </Box>
 )
 
-const PAYERS: readonly Option<PlanId | 'api'>[] = [
+const payers = (): readonly Option<PlanId | 'api'>[] => [
   ...PLAN_IDS.map(plan => [plan, PLANS[plan].name] as const),
-  ['api', 'API 付費'],
+  ['api', say('API 付費', 'API')],
 ]
 
 /** 怎麼付錢給 Claude：訂閱哪個方案，或照 API 用量付。 */
 const payerPicker = (ui: Ui, scene: Scene, held: PlanId | 'api' | '') =>
-  picker<PlanId | 'api' | ''>(ui, 'plan', PAYERS, held, payer => {
+  picker<PlanId | 'api' | ''>(ui, 'plan', payers(), held, payer => {
     if (payer === 'api') {
       scene.choose({ isPaygo: true, basis: 'api' })
     } else if (payer !== '') {
@@ -458,14 +503,29 @@ const payerPicker = (ui: Ui, scene: Scene, held: PlanId | 'api' | '') =>
     }
   })
 
+const LANGS: readonly Option<Lang>[] = [
+  ['zh', '繁體中文'],
+  ['en', 'English'],
+]
+
+/** 選語言。還沒選過方案的是第一次用，幣別先跟著語言走；之後各改各的。 */
+export const langPicker = (ui: Ui, scene: Scene) =>
+  picker(ui, 'lang', LANGS, scene.look.lang, lang =>
+    scene.choose({ lang, ...(scene.look.hasPlan === false && { isTwd: lang === 'zh' }) }),
+  )
+
 /** 第一次打開：先問方案，不然金額會差好幾倍。 */
 const welcome = (ui: Ui, scene: Scene) =>
   card(
     ui,
-    <ui.Text weight="semibold">先選你的 Claude 方案</ui.Text>,
+    langPicker(ui, scene),
+    <ui.Text weight="semibold">{say('先選你的 Claude 方案', 'Pick your Claude plan')}</ui.Text>,
     payerPicker(ui, scene, ''),
     <ui.Text size="caption" dimColor>
-      選了金額和額度才會準，之後可以在「設定」改。用量只存在這台電腦，不會上傳。
+      {say(
+        '選了金額和額度才會準，之後可以在「設定」改。用量只存在這台電腦，不會上傳。',
+        'Amounts and limits depend on it. You can change it later in Settings. Usage stays on this computer and is never uploaded.',
+      )}
     </ui.Text>,
   )
 
@@ -492,7 +552,13 @@ const homeTab = (ui: Ui, scene: Scene) => {
 
 /** 同樣的用量放進各方案，夠不夠用。估算有一成左右的誤差，一成內就說剛好用滿。 */
 const fitWords = (there: number): string =>
-  there > 1.1 ? '不夠用' : there > 0.9 ? '剛好用滿' : there > 0.7 ? '有點緊' : '夠用'
+  there > 1.1
+    ? say('不夠用', 'Not enough')
+    : there > 0.9
+      ? say('剛好用滿', 'Just enough')
+      : there > 0.7
+        ? say('有點緊', 'A bit tight')
+        : say('夠用', 'Enough')
 
 const planFit = (ui: Ui, scene: Scene, share: number, basis: string) => {
   const { Box, Text } = ui
@@ -500,7 +566,7 @@ const planFit = (ui: Ui, scene: Scene, share: number, basis: string) => {
 
   return card(
     ui,
-    <Text weight="semibold">換方案的話，夠用嗎？</Text>,
+    <Text weight="semibold">{say('換方案的話，夠用嗎？', 'Would another plan do?')}</Text>,
     PLAN_IDS.map(plan => {
       const there = shareOn(share, look, plan)
       const color = there > 1.1 ? COLORS.HOT : there > 0.7 ? COLORS.WARM : COLORS.GOOD
@@ -511,10 +577,10 @@ const planFit = (ui: Ui, scene: Scene, share: number, basis: string) => {
           <Box justifyContent="space-between">
             <Text size="footnote">
               {PLANS[plan].name}
-              {plan === look.plan && look.isPaygo !== true && '（目前）'}
+              {plan === look.plan && look.isPaygo !== true && say('（目前）', ' (current)')}
             </Text>
             <Text size="footnote" color={color}>
-              {words} · 用掉 {percent(there)}
+              {words} · {say(`用掉 ${percent(there)}`, percent(there))}
             </Text>
           </Box>
           {strip(ui, scene, [{ share: Math.min(1, there), color }], `${PLANS[plan].name} ${percent(there)}`)}
@@ -522,7 +588,7 @@ const planFit = (ui: Ui, scene: Scene, share: number, basis: string) => {
       )
     }),
     <Text size="caption" dimColor>
-      用{basis}的用量估算，只看每週額度。
+      {say(`用${basis}的用量估算，只看每週額度。`, `Share of each plan’s weekly limit, estimated from ${basis}.`)}
     </Text>,
   )
 }
@@ -530,6 +596,7 @@ const planFit = (ui: Ui, scene: Scene, share: number, basis: string) => {
 const weekRow = (ui: Ui, scene: Scene, row: WeekRow, whole: number, most: number) => {
   const { Box, Button, Text } = ui
   const { look } = scene
+  const share = percent(row.tokens / Math.max(1, whole))
 
   return (
     <Box key={`week-${row.ids[0]}`} flexDirection="column" gap={0.25}>
@@ -538,7 +605,7 @@ const weekRow = (ui: Ui, scene: Scene, row: WeekRow, whole: number, most: number
           key={`past-${row.ids[0]}`}
           plain
           hover={{ underline: true }}
-          label={`${fit(row.title, Math.max(12, scene.columns - 15))} ›`}
+          label={`${fit(storedTitle(row.title), Math.max(12, scene.columns - say(15, 10)))} ›`}
           onPress={() => scene.viewRow(row)}
         />
         <Text weight="semibold" tabular>
@@ -548,10 +615,13 @@ const weekRow = (ui: Ui, scene: Scene, row: WeekRow, whole: number, most: number
       {split(ui, scene, row.fresh, row.tokens, most, 6)}
       <Box justifyContent="space-between" gap="sm">
         <Text size="caption" dimColor wrap="truncate-end">
-          {row.ids.length > 1 ? `跑了 ${row.ids.length} 次` : `${row.count} 件事`} · {row.folder}
+          {row.ids.length > 1
+            ? say(`跑了 ${row.ids.length} 次`, many(row.ids.length, 'run'))
+            : say(`${row.count} 件事`, many(row.count, 'task'))}{' '}
+          · {row.folder}
         </Text>
         <Text size="caption" dimColor tabular>
-          佔{look.weeksAgo > 0 ? '那週' : '本週'} {percent(row.tokens / Math.max(1, whole))} · {money(row.usd, look)}
+          {say(`佔${look.weeksAgo > 0 ? '那週' : '本週'} ${share}`, `${share} of week`)} · {money(row.usd, look)}
         </Text>
       </Box>
     </Box>
@@ -567,7 +637,10 @@ export const helperTip = ({ total, helpers, saving }: ThisWeek): string | undefi
   const whole = Math.max(total.share, 1e-9)
 
   return helpers.share / whole >= HEAVY && saving / whole >= WORTH
-    ? `派工時加一句「小幫手用 Sonnet」，同樣的份量可以少用約 ${percent(saving / whole)}。需要判斷的難題再留給 Opus。`
+    ? say(
+        `派工時加一句「小幫手用 Sonnet」，同樣的份量可以少用約 ${percent(saving / whole)}。需要判斷的難題再留給 Opus。`,
+        `When you hand out work, add “use Sonnet for subagents”. The same work would use about ${percent(saving / whole)} less. Keep the hard judgment calls on Opus.`,
+      )
     : undefined
 }
 
@@ -585,11 +658,11 @@ const whoSpent = (ui: Ui, scene: Scene, week: ThisWeek) => {
 
   return card(
     ui,
-    <Text weight="semibold">用量花在哪</Text>,
+    <Text weight="semibold">{say('用量花在哪', 'Where usage went')}</Text>,
     (
       [
-        ['Claude 本人', total.share - helpers.share, total.usd - helpers.usd],
-        ['派出去的小幫手', helpers.share, helpers.usd],
+        [say('Claude 本人', 'Claude itself'), total.share - helpers.share, total.usd - helpers.usd],
+        [say('派出去的小幫手', 'Subagents'), helpers.share, helpers.usd],
       ] as const
     ).map(([name, share, usd]) => (
       <Box key={`who-${name}`} flexDirection="column" gap={0.25}>
@@ -607,15 +680,18 @@ const whoSpent = (ui: Ui, scene: Scene, week: ThisWeek) => {
 }
 
 /** 存檔看 30 天，所以最多翻到三週前。 */
-const WEEKS: readonly Option<'0' | '1' | '2' | '3'>[] = [
-  ['0', '這週'],
-  ['1', '上週'],
-  ['2', '兩週前'],
-  ['3', '三週前'],
+const weeks = (): readonly Option<'0' | '1' | '2' | '3'>[] => [
+  ['0', say('這週', 'This week')],
+  ['1', say('上週', 'Last week')],
+  ['2', say('兩週前', '2 weeks ago')],
+  ['3', say('三週前', '3 weeks ago')],
 ]
 
 /** 差不到這麼多就當作一樣。 */
 const EVEN = 0.05
+
+/** 2.34 → 2.3；23.4 → 23。 */
+const timesOf = (times: number): string => (times < 10 ? times.toFixed(1) : String(Math.round(times)))
 
 /** 跟前一週比：這一週還沒過完，就比到同一個時候。 */
 export const compared = (tokens: number, before: number | undefined, isPast: boolean): string | undefined => {
@@ -623,14 +699,17 @@ export const compared = (tokens: number, before: number | undefined, isPast: boo
     return undefined
   }
 
-  const then = isPast ? '前一週' : '上週這個時候'
+  const then = isPast ? say('前一週', 'the week before') : say('上週這個時候', 'this time last week')
   const times = tokens / before
 
   return Math.abs(times - 1) < EVEN
-    ? `跟${then}差不多`
+    ? say(`跟${then}差不多`, `About the same as ${then}`)
     : times >= 2
-      ? `是${then}的 ${times < 10 ? times.toFixed(1) : Math.round(times)} 倍`
-      : `比${then}${times > 1 ? '多' : '少'} ${percent(Math.abs(times - 1))}`
+      ? say(`是${then}的 ${timesOf(times)} 倍`, `${timesOf(times)} times ${then}`)
+      : say(
+          `比${then}${times > 1 ? '多' : '少'} ${percent(Math.abs(times - 1))}`,
+          `${percent(Math.abs(times - 1))} ${times > 1 ? 'more' : 'less'} than ${then}`,
+        )
 }
 
 /** 一次最多列這麼多，其餘合成一句。 */
@@ -642,7 +721,7 @@ const weekTab = (ui: Ui, scene: Scene) => {
   const { past, look, importing, Svg, week, at } = scene
 
   if (past === null) {
-    return <Text dimColor>正在讀取…</Text>
+    return <Text dimColor>{say('正在讀取…', 'Loading…')}</Text>
   }
 
   if (past.problem !== undefined) {
@@ -650,7 +729,7 @@ const weekTab = (ui: Ui, scene: Scene) => {
       <Box flexDirection="column" gap="sm">
         <Text color="warning">{past.problem}</Text>
         <Box>
-          <Button key="retry" label="再試一次" onPress={() => scene.show('past')} />
+          <Button key="retry" label={say('再試一次', 'Try again')} onPress={() => scene.show('past')} />
         </Box>
       </Box>
     )
@@ -664,29 +743,39 @@ const weekTab = (ui: Ui, scene: Scene) => {
   const most = Math.max(...rows.map(row => row.tokens), 1)
   const elsewhere = week === undefined ? 0 : week.percentUsed / 100 - total.share
   const last = isPast ? past.thisWeek.days : past.days.slice(-7)
+  const peak = count(Math.max(0, ...last.map(day => day.tokens)))
 
   return (
     <Box flexDirection="column" gap="md">
-      {picker(ui, 'week', WEEKS, String(look.weeksAgo) as '0', held => scene.showWeek(Number(held)))}
+      {picker(ui, 'week', weeks(), String(look.weeksAgo) as '0', held => scene.showWeek(Number(held)))}
       <Box flexDirection="column" gap="xs">
         <Text size="caption" dimColor>
           {isPast
-            ? `${clock(since, at)} 到 ${clock(until, at)}，所有對話`
-            : `本週所有對話（${isSinceReset ? `${when(since, at)} 重置後` : '最近 7 天'}）`}
+            ? say(
+                `${clock(since, at)} 到 ${clock(until, at)}，所有對話`,
+                `${clock(since, at)} to ${clock(until, at)}, all chats`,
+              )
+            : say(
+                `本週所有對話（${isSinceReset ? `${when(since, at)} 重置後` : '最近 7 天'}）`,
+                `All chats ${isSinceReset ? `since the reset ${when(since, at)}` : 'in the last 7 days'}`,
+              )}
         </Text>
         <Text size="title" weight="bold" tabular>
-          {count(total.tokens)} token
+          {count(total.tokens)} {tokenWord()}
         </Text>
         {split(ui, scene, total.fresh, total.tokens, total.tokens, 11)}
         {legend(ui, total.fresh, total.tokens)}
         <Text size="footnote">
-          {rows.length} 個對話 · {money(total.usd, look)} · {inCoffee(cupsOf(total.usd, look))}
+          {say(`${rows.length} 個對話`, many(rows.length, 'chat'))} · {money(total.usd, look)} · {inCoffee(cupsOf(total.usd, look))}
         </Text>
         {change !== undefined && <Text size="footnote">{change}</Text>}
       </Box>
       {importing !== null && (
         <Text size="caption" color="warning">
-          正在補齊漏記的用量 {importing.done}／{importing.total}，大的對話要一兩分鐘，補完數字會變多。
+          {say(
+            `正在補齊漏記的用量 ${importing.done}／${importing.total}，大的對話要一兩分鐘，補完數字會變多。`,
+            `Filling in missed usage, ${importing.done} of ${importing.total}. Big chats take a minute or two, and the totals will go up.`,
+          )}
         </Text>
       )}
       {whoSpent(ui, scene, past.thisWeek)}
@@ -695,7 +784,7 @@ const weekTab = (ui: Ui, scene: Scene) => {
         !isPast &&
         card(
           ui,
-          <Text weight="semibold">帳號額度用在哪</Text>,
+          <Text weight="semibold">{say('帳號額度用在哪', 'Where your limit went')}</Text>,
           strip(
             ui,
             scene,
@@ -703,24 +792,29 @@ const weekTab = (ui: Ui, scene: Scene) => {
               { share: Math.min(total.share, week.percentUsed / 100), color: FRESH },
               { share: Math.max(0, elsewhere), color: COLORS.GRAY },
             ],
-            `帳號本週已用 ${week.percentUsed}%`,
+            say(`帳號本週已用 ${week.percentUsed}%`, `Your account has used ${week.percentUsed}% this week`),
           ),
           <Text size="footnote">
-            帳號已用 {week.percentUsed}%，
-            {elsewhere > 0.01 ? `這台電腦記到約 ${percent(total.share)}` : '幾乎都是這台電腦用的'}
+            {say(`帳號已用 ${week.percentUsed}%，`, `Your account has used ${week.percentUsed}%, `)}
+            {elsewhere > 0.01
+              ? say(`這台電腦記到約 ${percent(total.share)}`, `about ${percent(total.share)} recorded on this computer`)
+              : say('幾乎都是這台電腦用的', 'almost all of it on this computer')}
           </Text>,
           elsewhere > 0.01 && (
             <Text size="caption" dimColor>
-              差的約 {percent(elsewhere)} 是其他裝置、網頁版，或估算誤差。
+              {say(
+                `差的約 ${percent(elsewhere)} 是其他裝置、網頁版，或估算誤差。`,
+                `The other ${percent(elsewhere)} or so is other devices, the web app or estimation error.`,
+              )}
             </Text>
           ),
         )}
       {Svg !== undefined && (
         <Box flexDirection="column" gap="xs">
           <Box justifyContent="space-between">
-            <Text weight="semibold">每天</Text>
+            <Text weight="semibold">{say('每天', 'Daily')}</Text>
             <Text size="caption" dimColor>
-              最多 {count(Math.max(0, ...last.map(day => day.tokens)))} token
+              {say(`最多 ${peak} token`, `Peak ${peak} tokens`)}
             </Text>
           </Box>
           {roomy(
@@ -729,32 +823,38 @@ const weekTab = (ui: Ui, scene: Scene) => {
             196 / 600,
             <Svg
               source={entrance(scene, isNew => dayBars(last, isNew, !isPast))}
-              alt={`每天：${last.map(day => count(day.tokens)).join('、')} token`}
+              alt={say(
+                `每天：${last.map(day => count(day.tokens)).join('、')} token`,
+                `Daily: ${last.map(day => count(day.tokens)).join(', ')} tokens`,
+              )}
             />,
           )}
         </Box>
       )}
       <Box flexDirection="column" gap="md">
-        <Text weight="semibold">每個對話</Text>
-        {picker(ui, 'sort', [['cost', '用最多的'], ['recent', '最近的']], look.sort, sort =>
+        <Text weight="semibold">{say('每個對話', 'Chats')}</Text>
+        {picker(ui, 'sort', [['cost', say('用最多的', 'Most used')], ['recent', say('最近的', 'Recent')]], look.sort, sort =>
           scene.choose({ sort }),
         )}
-        {rows.length === 0 && <Text dimColor>這一週沒有紀錄。</Text>}
+        {rows.length === 0 && <Text dimColor>{say('這一週沒有紀錄。', 'No usage recorded for this week.')}</Text>}
         {sorted.slice(0, MOST_ROWS).map(row => weekRow(ui, scene, row, total.tokens, most))}
         {rest.length > 0 && (
           <Text size="caption" dimColor>
-            另外 {rest.length} 個對話，共 {count(add(rest).tokens)} token
+            {say(
+              `另外 ${rest.length} 個對話，共 ${count(add(rest).tokens)} token`,
+              `${many(rest.length, 'more chat')}, ${count(add(rest).tokens)} tokens in total`,
+            )}
           </Text>
         )}
       </Box>
       {isPast
-        ? planFit(ui, scene, total.share, '這一週')
+        ? planFit(ui, scene, total.share, say('這一週', 'that week’s usage'))
         : past.lastWeek !== undefined && past.lastWeek.share > total.share
-          ? planFit(ui, scene, past.lastWeek.share, '上週整週')
-          : planFit(ui, scene, past.week.share, '最近 7 天')}
+          ? planFit(ui, scene, past.lastWeek.share, say('上週整週', 'last week’s usage'))
+          : planFit(ui, scene, past.week.share, say('最近 7 天', 'the last 7 days'))}
       {importing === null && (
         <Box>
-          <Button key="import" label="找回最近 30 天的舊對話" onPress={scene.importOld} />
+          <Button key="import" label={say('找回最近 30 天的舊對話', 'Import last 30 days')} onPress={scene.importOld} />
         </Box>
       )}
       {estimateNote(ui, look)}
@@ -773,19 +873,20 @@ const stageRow = (
 ) => {
   const { Box, Text } = ui
   const tokens = tokensOf(stage.spend)
+  const share = percent(tokens / Math.max(1, whole))
 
   return (
     <Box key={`stage-${index}`} gap="sm">
       {framed(ui, scene, {
         source: stageDot(index + 1, isCurrent),
-        alt: isCurrent ? '進行中' : `第 ${index + 1} 段`,
+        alt: isCurrent ? say('進行中', 'Running') : say(`第 ${index + 1} 段`, `Stage ${index + 1}`),
         width: 24,
         height: 24,
       })}
       <Box flexDirection="column" flexGrow={1} flexShrink={1} gap={0.25}>
         <Box justifyContent="space-between" gap="sm">
           <Text size="footnote" weight={isCurrent ? 'semibold' : 'medium'}>
-            {fit(stage.name, Math.max(12, scene.columns - 20))}
+            {fit(storedTitle(stage.name), Math.max(12, scene.columns - say(20, 15)))}
           </Text>
           <Text size="footnote" weight="semibold" tabular>
             {count(tokens)}
@@ -793,8 +894,8 @@ const stageRow = (
         </Box>
         {split(ui, scene, freshOf(stage.spend), tokens, whole, 5)}
         <Text size="caption" dimColor>
-          {isCurrent && '進行中 · '}
-          {stage.steps} 步 · 佔這件事 {percent(tokens / Math.max(1, whole))}
+          {isCurrent && say('進行中 · ', 'Running · ')}
+          {say(`${stage.steps} 步 · 佔這件事 ${share}`, `${many(stage.steps, 'step')} · ${share} of this task`)}
         </Text>
       </Box>
     </Box>
@@ -829,18 +930,19 @@ const stagesOf = (ui: Ui, scene: Scene, raw: Task) => {
       )}
       {coming.length > 0 && (
         <Text size="caption" dimColor>
-          接下來：{coming.join('、')}
+          {say(`接下來：${coming.join('、')}`, `Next: ${coming.join(', ')}`)}
         </Text>
       )}
       {raw.stages?.length === 0 && (
         <Text size="caption" dimColor>
-          對話紀錄已經不在，分不出階段。
+          {say('對話紀錄已經不在，分不出階段。', 'The transcript is gone, so stages can’t be shown.')}
         </Text>
       )}
       {(helpers > 0 || times >= UNUSUAL) && (
         <Text size="caption" dimColor>
-          {helpers > 0 && `其中小幫手用了 ${count(helpers)} token。`}
-          {times >= UNUSUAL && `這件事是你平常一件事的 ${times < 10 ? times.toFixed(1) : Math.round(times)} 倍。`}
+          {helpers > 0 && say(`其中小幫手用了 ${count(helpers)} token。`, `Subagents used ${count(helpers)} tokens of this. `)}
+          {times >= UNUSUAL &&
+            say(`這件事是你平常一件事的 ${timesOf(times)} 倍。`, `That’s ${timesOf(times)} times your usual task.`)}
         </Text>
       )}
     </Box>
@@ -855,7 +957,11 @@ const thing = (ui: Ui, scene: Scene, raw: Task, isOpen: boolean, most: number) =
   const total = totalOf(raw, look)
   const minutes = Math.round(raw.ms / 60_000)
   const spent =
-    minutes < 1 ? '不到 1 分鐘' : minutes < 60 ? `${minutes} 分鐘` : `${(minutes / 60).toFixed(1)} 小時`
+    minutes < 1
+      ? say('不到 1 分鐘', 'under 1 min')
+      : minutes < 60
+        ? say(`${minutes} 分鐘`, `${minutes} min`)
+        : say(`${(minutes / 60).toFixed(1)} 小時`, `${(minutes / 60).toFixed(1)} h`)
   const steps = (raw.stages ?? []).reduce((n, stage) => n + stage.steps, 0)
 
   return (
@@ -865,7 +971,7 @@ const thing = (ui: Ui, scene: Scene, raw: Task, isOpen: boolean, most: number) =
           key={`task-${raw.id}`}
           plain
           hover={{ underline: true }}
-          label={`${isOpen ? '▾' : '▸'} ${fit(raw.title, Math.max(12, scene.columns - 16))}`}
+          label={`${isOpen ? '▾' : '▸'} ${fit(storedTitle(raw.title), Math.max(12, scene.columns - say(16, 11)))}`}
           onPress={() => scene.toggle(raw.id, isOpen)}
         />
         <Text weight="semibold" tabular>
@@ -875,8 +981,8 @@ const thing = (ui: Ui, scene: Scene, raw: Task, isOpen: boolean, most: number) =
       {split(ui, scene, total.fresh, total.tokens, most, 7)}
       <Box justifyContent="space-between" gap="sm">
         <Text size="caption" dimColor wrap="truncate-end">
-          {when(raw.startedAt, at)} · {raw.runningSince === null ? `花 ${spent}` : '進行中'}
-          {steps > 0 && ` · ${steps} 步`}
+          {capital(when(raw.startedAt, at))} · {raw.runningSince === null ? say(`花 ${spent}`, spent) : say('進行中', 'running')}
+          {steps > 0 && ` · ${say(`${steps} 步`, many(steps, 'step'))}`}
         </Text>
         <Text size="caption" dimColor tabular>
           {money(total.usd, look)}
@@ -901,19 +1007,27 @@ const fullness = (ui: Ui, scene: Scene) => {
 
   return card(
     ui,
-    <Text weight="semibold">這個對話有多長</Text>,
+    <Text weight="semibold">{say('這個對話有多長', 'How long this chat is')}</Text>,
     strip(
       ui,
       scene,
       [{ share: Math.min(1, share), color: isCrowded ? COLORS.WARM : COLORS.GOOD }],
-      `裝了 ${percent(share)}`,
+      say(`裝了 ${percent(share)}`, `${percent(share)} full`),
     ),
     <Text size="footnote">
-      裝了 {count(context.tokens)}，上限 {count(context.window)} token
+      {say(
+        `裝了 ${count(context.tokens)}，上限 ${count(context.window)} token`,
+        `Holds ${count(context.tokens)} of ${count(context.window)} tokens`,
+      )}
     </Text>,
     <Text size="caption" dimColor>
-      Claude 每走一步，都要把這 {count(context.tokens)} 重讀一次
-      {isCrowded ? '。換話題時開新對話，會省很多。' : '，單價比新內容低很多。'}
+      {say(
+        `Claude 每走一步，都要把這 ${count(context.tokens)} 重讀一次`,
+        `Claude re-reads these ${count(context.tokens)} tokens at every step`,
+      )}
+      {isCrowded
+        ? say('。換話題時開新對話，會省很多。', '. Starting a new chat for a new topic saves a lot.')
+        : say('，單價比新內容低很多。', ', at a much lower price than new content.')}
     </Text>,
     (canTidy(scene) || scene.isTidying) && tidyButton(ui, scene),
   )
@@ -925,7 +1039,7 @@ const oneConversation = (ui: Ui, scene: Scene, { title, tasks }: Viewed, isCurre
   const { look } = scene
 
   if (tasks.length === 0) {
-    return <Text dimColor>跟 Claude 說句話，這裡就會開始記。</Text>
+    return <Text dimColor>{say('跟 Claude 說句話，這裡就會開始記。', 'Say something to Claude and usage shows up here.')}</Text>
   }
 
   const newest = [...tasks].reverse()
@@ -937,45 +1051,51 @@ const oneConversation = (ui: Ui, scene: Scene, { title, tasks }: Viewed, isCurre
     <Box flexDirection="column" gap="md">
       {!isCurrent && (
         <Box>
-          <Button key="back" label="‹ 返回" onPress={() => scene.show(look.tab)} />
+          <Button key="back" label={say('‹ 返回', '‹ Back')} onPress={() => scene.show(look.tab)} />
         </Box>
       )}
       <Box flexDirection="column" gap="xs">
         <Text size="caption" dimColor maxLines={2}>
-          {isCurrent ? '這個對話一共用了' : title}
+          {isCurrent ? say('這個對話一共用了', 'This chat has used') : storedTitle(title)}
         </Text>
         <Text size="title" weight="bold" tabular>
-          {count(all.tokens)} token
+          {count(all.tokens)} {tokenWord()}
         </Text>
         {split(ui, scene, all.fresh, all.tokens, all.tokens, 11)}
         {legend(ui, all.fresh, all.tokens)}
         <Text size="footnote">
-          {look.isPaygo !== true && `佔一週額度 ${percent(all.share)} · `}
+          {look.isPaygo !== true && say(`佔一週額度 ${percent(all.share)} · `, `${percent(all.share)} of weekly limit · `)}
           {money(all.usd, look)} · {inCoffee(cupsOf(all.usd, look))}
         </Text>
       </Box>
       {isCurrent && fullness(ui, scene)}
       <Box flexDirection="column" gap="md">
         <Box justifyContent="space-between">
-          <Text weight="semibold">每件事</Text>
+          <Text weight="semibold">{say('每件事', 'Tasks')}</Text>
           <Text size="caption" dimColor>
-            {tasks.length} 件，點標題看階段
+            {say(`${tasks.length} 件，點標題看階段`, `${tasks.length} total · click for stages`)}
           </Text>
         </Box>
         {newest.slice(0, MOST_TASKS).map(task => thing(ui, scene, task, task.id === openId, most))}
         {newest.length > MOST_TASKS && (
           <Text size="caption" dimColor>
-            只列最新 {MOST_TASKS} 件，合計是全部 {newest.length} 件。
+            {say(
+              `只列最新 ${MOST_TASKS} 件，合計是全部 ${newest.length} 件。`,
+              `Showing the newest ${MOST_TASKS}. The totals cover all ${newest.length} tasks.`,
+            )}
           </Text>
         )}
       </Box>
       {isCurrent && scene.now.note !== '' && (
         <Text size="caption" color="warning">
-          {scene.now.note}
+          {storedTitle(scene.now.note)}
         </Text>
       )}
       <Text size="caption" dimColor>
-        新內容：Claude 寫的，和第一次讀進來的。重讀前文：每走一步都要把之前的對話再讀一次。
+        {say(
+          '新內容：Claude 寫的，和第一次讀進來的。重讀前文：每走一步都要把之前的對話再讀一次。',
+          'New: what Claude writes, and what it reads for the first time. Re-read: the chat so far, which Claude reads again at every step.',
+        )}
       </Text>
       {estimateNote(ui, look)}
     </Box>
@@ -984,23 +1104,26 @@ const oneConversation = (ui: Ui, scene: Scene, { title, tasks }: Viewed, isCurre
 
 // ---- 設定 ----
 
-export const SEATS: readonly Option<Look['seat']>[] = [
-  ['band', '輸入框上方'],
-  ['widget', '浮動小視窗'],
-  ['off', '不出現'],
+export const seats = (): readonly Option<Look['seat']>[] => [
+  ['band', say('輸入框上方', 'Above input')],
+  ['widget', say('浮動小視窗', 'Floating')],
+  ['off', say('不出現', 'Hidden')],
 ]
 
-export const ALARMS: readonly Option<Look['alarm']>[] = [
-  ['2', '每 2%'],
-  ['5', '每 5%'],
-  ['10', '每 10%'],
-  ['off', '不提醒'],
+export const alarms = (): readonly Option<Look['alarm']>[] => [
+  ['2', say('每 2%', 'Every 2%')],
+  ['5', say('每 5%', 'Every 5%')],
+  ['10', say('每 10%', 'Every 10%')],
+  ['off', say('不提醒', 'Off')],
 ]
 
 export const alarmWords = ({ alarm }: Look): string =>
   alarm === 'off'
-    ? '不會提醒，用量照樣會記。'
-    : `一件事每多用掉一週額度的 ${alarm}%，就在畫面角落說一聲；你離開了才發系統通知。`
+    ? say('不會提醒，用量照樣會記。', 'No reminders. Usage is still recorded.')
+    : say(
+        `一件事每多用掉一週額度的 ${alarm}%，就在畫面角落說一聲；你離開了才發系統通知。`,
+        `Shows a note in the corner each time a task uses another ${alarm}% of your weekly limit. You get a system notification only when you’re away.`,
+      )
 
 const setupTab = (ui: Ui, scene: Scene) => {
   const { Box, Text } = ui
@@ -1017,47 +1140,56 @@ const setupTab = (ui: Ui, scene: Scene) => {
 
   return (
     <Box flexDirection="column" gap="lg">
+      {section('語言 Language', langPicker(ui, scene), say('每個對話都會跟著換。', 'Applies to all your chats.'))}
       {section(
-        '你的 Claude 方案',
+        say('你的 Claude 方案', 'Your Claude plan'),
         payerPicker(ui, scene, look.isPaygo === true ? 'api' : look.plan),
         look.isPaygo === true
-          ? '金額照官方 API 定價算，沒有週額度。'
-          : `選對方案，金額才會準。${correction(look) > 1 ? '額度大小已照你帳號的實際用量校正。' : ''}`,
+          ? say('金額照官方 API 定價算，沒有週額度。', 'Amounts use official API prices. There’s no weekly limit.')
+          : say(
+              `選對方案，金額才會準。${correction(look) > 1 ? '額度大小已照你帳號的實際用量校正。' : ''}`,
+              `Amounts are only right with the right plan.${correction(look) > 1 ? ' The limit is already adjusted to your account’s actual usage.' : ''}`,
+            ),
       )}
       {section(
-        '用什麼錢顯示',
-        picker(ui, 'currency', [['twd', '台幣'], ['usd', '美元']], look.isTwd ? 'twd' : 'usd', held =>
+        say('用什麼錢顯示', 'Currency'),
+        picker(ui, 'currency', [['twd', say('台幣', 'NT$')], ['usd', say('美元', 'US$')]], look.isTwd ? 'twd' : 'usd', held =>
           scene.choose({ isTwd: held === 'twd' }),
         ),
-        `1 美元算 ${look.rate} 元台幣。`,
+        say(`1 美元算 ${look.rate} 元台幣。`, `US$1 counts as NT$${look.rate}.`),
       )}
       {section(
-        '踢踢待在哪',
-        picker(ui, 'seat', SEATS, look.seat, seat => scene.choose({ seat })),
-        look.seat === 'widget' ? '可以拖到聊天區角落或側邊欄。' : '隨時輸入 /tappy 打開這裡。',
+        say('踢踢待在哪', 'Where Tappy stays'),
+        picker(ui, 'seat', seats(), look.seat, seat => scene.choose({ seat })),
+        look.seat === 'widget'
+          ? say('可以拖到聊天區角落或側邊欄。', 'Drag it to a corner of the chat or to the sidebar.')
+          : say('隨時輸入 /tappy 打開這裡。', 'Type /tappy any time to open this panel.'),
       )}
       {section(
-        '用很多時提醒我',
-        picker(ui, 'alarm', ALARMS, look.alarm, alarm => scene.choose({ alarm })),
+        say('用很多時提醒我', 'Tell me about heavy use'),
+        picker(ui, 'alarm', alarms(), look.alarm, alarm => scene.choose({ alarm })),
         alarmWords(look),
       )}
       {section(
-        '想看更細？',
+        say('想看更細？', 'Want more detail?'),
         expertButton(ui, scene),
-        '四種 token 的明細、每個模型的單價、匯率和換算方式都在完整數據裡，隨時可以切回來。',
+        say(
+          '四種 token 的明細、每個模型的單價、匯率和換算方式都在完整數據裡，隨時可以切回來。',
+          'Full data has all four token types, the price of each model, the exchange rate and how amounts are worked out. You can switch back any time.',
+        ),
       )}
       <Text size="caption" dimColor>
-        踢踢 {VERSION}。更新後要開新對話才會換成新版。
+        {say(`踢踢 ${VERSION}。更新後要開新對話才會換成新版。`, `Tappy ${VERSION}. After an update, start a new chat to get the new version.`)}
       </Text>
     </Box>
   )
 }
 
-const TABS: readonly Option<Look['tab']>[] = [
-  ['now', '首頁'],
-  ['talk', '這個對話'],
-  ['past', '本週'],
-  ['settings', '設定'],
+const tabs = (): readonly Option<Look['tab']>[] => [
+  ['now', say('首頁', 'Home')],
+  ['talk', say('這個對話', 'This chat')],
+  ['past', say('本週', 'Week')],
+  ['settings', say('設定', 'Settings')],
 ]
 
 export const drawSimple = (ui: Ui, scene: Scene) => {
@@ -1066,7 +1198,7 @@ export const drawSimple = (ui: Ui, scene: Scene) => {
 
   return (
     <Box flexDirection="column" gap="md">
-      {picker(ui, 'tab', TABS, look.tab, scene.show)}
+      {picker(ui, 'tab', tabs(), look.tab, scene.show)}
       {look.tab === 'settings'
         ? setupTab(ui, scene)
         : viewed !== null

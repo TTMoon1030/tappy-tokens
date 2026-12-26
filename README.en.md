@@ -12,23 +12,23 @@ While a task runs, it types frantically across several devices. Click it to see 
 
 [Install](#install) · [What you see](#what-you-see) · [Privacy](#privacy) · [繁體中文](README.md)
 
-<img src="docs/images/demo.webp" width="960" alt="Demo: after a task is sent, Tappy starts typing while tokens and cost go up; the second tab shows each stage; it waves when it needs an answer and cheers when done">
+<img src="docs/images/demo-en.webp" width="960" alt="Demo: after a task is sent, Tappy starts typing while tokens and cost go up; the second tab shows each stage; it waves when it needs an answer and cheers when done">
 
 <sub>Sample data. Tappy and the panel on the right are drawn by the mod's own code; the chat on the left is a simplified mock-up.</sub>
 
 </div>
 
-> **The interface is in Traditional Chinese only for now.** This is a personal project, not affiliated with or endorsed by Anthropic. Amounts are estimates, not bills.
+> The interface comes in English and Traditional Chinese. This is a personal project, not affiliated with or endorsed by Anthropic. Amounts are estimates, not bills.
 
 ## What it does
 
-- **Usage per task**: this conversation, each task and each stage, updated as it runs.
+- **Usage per task**: this chat, each task and each stage, updated as it runs.
 - **In money you actually pay**: your plan's monthly fee split by weekly usage, or API prices if you pay per token.
-- **One robot for all conversations**: see which others are running or waiting for you.
+- **One robot for all your chats**: see which others are running or waiting for you.
 - **Heads-up on heavy tasks**: a notice for every 5% of the weekly limit one task uses. It never stops a task.
 - **Costs no tokens itself**: no model calls, no network, nothing added to your conversation.
 
-![Three states: writing files, waiting for you, done](docs/images/states.png)
+![Three states: writing files, waiting for you, done](docs/images/states-en.png)
 
 ## Install
 
@@ -46,45 +46,45 @@ claude plugin install tappy-tokens@tappy-tokens
 
 **2. Start a new conversation.** Tappy sits above the prompt box.
 
-**3. Click it**, or type `/tappy`. Pick your plan the first time (Pro, Max, Ultra, or 「API 付費」 for pay-per-token) so the amounts are right. You can switch to US dollars in 「設定」 (Settings).
+**3. Click it**, or type `/tappy`. The first time, pick your language and your plan (Pro, Max, Ultra, or API for pay-per-token) so the amounts are right. You can change both later in Settings.
 
 <details>
 <summary>Other ways to install, update, uninstall</summary>
 
 - **Inside a terminal Claude Code session**: `/plugin install tappy-tokens --marketplace TTMoon1030/tappy-tokens`
 - **Desktop app, Code tab**: click **+** next to the prompt box → **Plugins** → **Add marketplace**, enter `TTMoon1030/tappy-tokens`, then **Add plugin**.
-- **Update**: run `claude plugin marketplace update tappy-tokens`, then `claude plugin update tappy-tokens@tappy-tokens`, and start a new conversation. The version is at the bottom of 「設定」 (Settings).
+- **Update**: run `claude plugin marketplace update tappy-tokens`, then `claude plugin update tappy-tokens@tappy-tokens`, and start a new conversation. The version is at the bottom of Settings.
 - **Uninstall**: `claude plugin uninstall tappy-tokens@tappy-tokens`. Your usage history stays in `~/.claude/tappy-tokens/`; delete that folder if you don't want it.
 
 </details>
 
 ## What you see
 
-![The panel: home, this conversation, this week](docs/images/panel.png)
+![The panel: home, this conversation, this week](docs/images/panel-en.png)
 
 | Tab | Shows |
 | --- | --- |
-| 首頁 **Home** | What is happening now, usage of this task and conversation, other conversations, weekly limit left |
-| 這個對話 **This conversation** | Usage of every task and stage; one-click tidy-up when it gets too long |
-| 本週 **This week** | Usage per conversation and per day, up to three weeks back; whether another plan would be enough |
-| 設定 **Settings** | Plan, currency, where Tappy sits, when to warn you |
+| **Home** | What is happening now, usage of this task and chat, other chats, weekly limit left |
+| **This chat** | Usage of every task and stage; compact the chat with one click when it gets too long |
+| **Week** | Usage per chat and per day, up to three weeks back; whether another plan would be enough |
+| **Settings** | Language, plan, currency, where Tappy sits, when to warn you |
 
-新內容 (**new**) is what Claude wrote or read for the first time. 重讀前文 (**re-read**) is the earlier conversation, read again at every step. Most of a long conversation is re-reading, at a much lower price, so the two are shown separately.
+**New** is what Claude wrote or read for the first time. **Re-read** is the earlier chat, read again at every step. Most of a long chat is re-reading, at a much lower price, so the two are shown separately.
 
-![Tappy's ten faces](docs/images/faces.webp)
+### What Tappy is telling you
 
-<sub>Idle · thinking · working · reading · subagents helping<br>waiting for you · done · stopped early · weekly limit running low · asleep</sub>
+![Tappy's ten faces](docs/images/faces-en.webp)
 
 ## Privacy
 
 - No network access. Nothing leaves your computer.
 - **Reads** the transcripts in `~/.claude/projects/` to count tokens and fill in older conversations.
 - **Writes** `~/.claude/tappy-tokens/`: token counts, amounts, project folder names, and the first 80 characters of each task.
-- Runs `/compact` only when you press 「整理這個對話」 (Tidy this conversation).
+- Runs `/compact` only when you press “Compact this chat”.
 
 ## How accurate is it?
 
-It is an estimate. Anthropic doesn't publish weekly limits as numbers, so this uses third-party measurements and corrects them with the percentage your account reports. Details (in Chinese): [how it works](docs/how-it-works.md).
+It is an estimate. Anthropic doesn't publish weekly limits as numbers, so this uses third-party measurements and corrects them with the percentage your account reports. Details: [how it works](docs/how-it-works.en.md).
 
 ## Develop
 
@@ -94,7 +94,11 @@ claude plugin test .
 claude --plugin-dir .        start a session with this folder's version
 ```
 
-Model prices are in `hooks/prices.ts`, plan fees and limits in `hooks/plans.ts`. An English interface would be a very welcome contribution.
+- Prices: `hooks/prices.ts`. Plan fees and weekly limits: `hooks/plans.ts`.
+- Interface text: both languages sit side by side in the code, as `say('中文', 'English')`. See `hooks/lang.ts`.
+- The character and its animation: [how Tappy was made](docs/character.en.md).
+
+[Reporting a problem](https://github.com/TTMoon1030/tappy-tokens/issues)? Include your operating system, `claude --version`, and a screenshot with personal details covered.
 
 ## License
 

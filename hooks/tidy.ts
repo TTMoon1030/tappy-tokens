@@ -3,6 +3,7 @@ import type { EngineInterface, SessionCompactResult } from 'claude-code'
 
 import type { Look } from '../types'
 import { count, percent } from './format'
+import { say } from './lang'
 
 /**
  * 對話太長時幫忙整理：Claude 把前面濃縮成摘要，之後每一步就不用重讀那麼多。
@@ -34,7 +35,10 @@ export async function mentionLength($: EngineInterface, look: Look): Promise<voi
 
   if (level > told && look.alarm !== 'off') {
     $.ui.toast(
-      `這個對話裝了 ${count(tokens)} token，之後每一步都要重讀這麼多。換話題就開新對話；要接著做，打開踢踢按「整理這個對話」。`,
+      say(
+        `這個對話裝了 ${count(tokens)} token，之後每一步都要重讀這麼多。換話題就開新對話；要接著做，打開踢踢按「整理這個對話」。`,
+        `This chat holds ${count(tokens)} tokens, and every step re-reads all of it. New topic? Start a new chat. Carrying on? Open Tappy and press “Compact this chat”.`,
+      ),
       { timeoutMs: 12_000 },
     )
   }
@@ -67,7 +71,9 @@ export async function tidy($: EngineInterface): Promise<void> {
     await $.command.run({ command: 'compact' })
     $.ui.toast(outcome(result), { timeoutMs: 8_000 })
   } catch (error) {
-    $.ui.toast(`整理不了，可以在對話裡輸入 /compact 再試：${String(error)}`)
+    $.ui.toast(
+      say(`整理不了，可以在對話裡輸入 /compact 再試：${String(error)}`, `Couldn’t compact. Try typing /compact in the chat: ${String(error)}`),
+    )
   } finally {
     await update($, tidying, () => false)
   }
@@ -75,16 +81,19 @@ export async function tidy($: EngineInterface): Promise<void> {
 
 const outcome = (done: SessionCompactResult | undefined): string => {
   if (done === undefined) {
-    return '這次沒有整理，可以在對話裡輸入 /compact 再試。'
+    return say('這次沒有整理，可以在對話裡輸入 /compact 再試。', 'Nothing was compacted. Try typing /compact in the chat.')
   }
 
   if (done.skip !== undefined) {
-    return `這次沒有整理：${done.skip}`
+    return say(`這次沒有整理：${done.skip}`, `Nothing was compacted: ${done.skip}`)
   }
 
   const { tokensBefore: before, tokensAfter: after } = done
 
   return before !== undefined && after !== undefined && after < before
-    ? `整理好了：${count(before)} → ${count(after)} token，之後每一步少重讀 ${percent(1 - after / before)}。`
-    : '整理好了，之後每一步會少讀很多。'
+    ? say(
+        `整理好了：${count(before)} → ${count(after)} token，之後每一步少重讀 ${percent(1 - after / before)}。`,
+        `Compacted: ${count(before)} → ${count(after)} tokens. Each step now re-reads ${percent(1 - after / before)} less.`,
+      )
+    : say('整理好了，之後每一步會少讀很多。', 'Compacted. Each step now re-reads much less.')
 }

@@ -131,7 +131,10 @@ export type Alarm = '2' | '5' | '10' | 'off'
 /** 從帳號實際用量反推的一週總用量，照 API 定價值多少美元。 */
 export type Learned = { plan: PlanId; allowance: number; percent: number; resetsAt: string }
 
+export type Lang = 'zh' | 'en'
+
 export type Look = {
+  lang: Lang
   /** talk 是簡單版的「這個對話」。 */
   tab: 'now' | 'talk' | 'past' | 'settings'
   /** 展開中的任務；null 是跟著最新的任務，空字串是全部收起來。 */
