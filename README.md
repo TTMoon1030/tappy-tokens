@@ -1,10 +1,24 @@
+<div align="center">
+
 # 踢踢 Tappy Tokens
 
-[English](README.en.md)
+**看得到 Claude Code 把 token 用在哪的小機器人**
 
-看得到 Claude Code 把 token 用在哪的小機器人。任務一跑，牠就在好幾台裝置間瘋狂打字；按牠一下，看這次任務用了多少 token、換算多少錢、這週額度還剩多少。
+任務一跑，牠就在好幾台裝置間瘋狂打字。按牠一下，看這次用了多少 token、<br>換算多少錢、這週額度還剩多少。
 
-![踢踢在弧形工作台前轉來轉去打字](docs/images/busy.gif)
+[![測試](https://github.com/TTMoon1030/tappy-tokens/actions/workflows/test.yml/badge.svg)](https://github.com/TTMoon1030/tappy-tokens/actions/workflows/test.yml)
+[![MIT 授權](https://img.shields.io/badge/license-MIT-ff7a52)](LICENSE)
+![Mac、Windows、Linux](https://img.shields.io/badge/Mac%20·%20Windows%20·%20Linux-5f6b7a)
+
+[安裝](#安裝) · [怎麼看](#怎麼看) · [隱私](#隱私) · [English](README.en.md)
+
+<img src="docs/images/demo.webp" width="960" alt="運行畫面：送出任務後，踢踢開始打字，token 和金額跟著增加；切到「這個對話」看每個階段；等你回覆時揮手；做完時歡呼">
+
+<sub>示範資料。踢踢和右邊的面板是用 mod 本身的程式畫的，左邊的對話是簡化的示意。</sub>
+
+</div>
+
+## 牠幫你做什麼
 
 - **每件事用了多少**：這個對話、每件事、每個階段，邊跑邊更新。
 - **換算成你實際付的錢**：訂閱的人照週額度分攤月費，用 API 的人照官方單價。
@@ -12,7 +26,7 @@
 - **用很多會提醒**：一件事每多用掉一週額度的 5% 說一聲，只提醒，不會停掉任務。
 - **自己不花 token**：不呼叫模型、不連網，也不往對話裡加內容。
 
-![面板：首頁、這個對話、本週](docs/images/panel.png)
+![三種狀態：正在寫檔案、等你回覆、做完了](docs/images/states.png)
 
 > 介面目前只有繁體中文。這是個人作品，跟 Anthropic 沒有關係，也沒有經過 Anthropic 認可。金額都是估計，不是帳單。
 
@@ -20,29 +34,49 @@
 
 Mac、Windows、Linux 都一樣。需要支援 mod 的 [Claude Code](https://code.claude.com/docs)（用 2.1.355 測過，太舊請先更新）。
 
-在終端機的 Claude Code 裡輸入：
-
-```
-/plugin install tappy-tokens --marketplace TTMoon1030/tappy-tokens
-```
-
-或直接在終端機（Mac 的「終端機」、Windows 的 PowerShell）執行：
+**1. 安裝**：在終端機（Mac 的「終端機」、Windows 的 PowerShell）執行這兩行。
 
 ```
 claude plugin marketplace add TTMoon1030/tappy-tokens
+```
+
+```
 claude plugin install tappy-tokens@tappy-tokens
 ```
 
-桌面版 Claude 的 Code 分頁：按輸入框旁的 **+** → **Plugins** → **Add marketplace**，填 `TTMoon1030/tappy-tokens`，再按 **Add plugin**。
+**2. 開一個新對話**：踢踢會出現在輸入框上方。
 
-裝好後**開一個新對話**，踢踢就會出現在輸入框上方。按牠，或輸入 `/tappy`，會打開面板；第一次請先選你的方案（Pro、Max、Ultra 或 API 付費），金額才會準。
+**3. 按牠一下**，或輸入 `/tappy`：第一次請先選你的方案（Pro、Max、Ultra 或 API 付費），金額才會準。
 
-更新：`claude plugin marketplace update tappy-tokens`，再執行 `claude plugin update tappy-tokens@tappy-tokens`。
-移除：`claude plugin uninstall tappy-tokens@tappy-tokens`。用量紀錄會留著，不要的話自己刪掉 `~/.claude/tappy-tokens/`。
+<details>
+<summary>其他安裝方式、更新、移除</summary>
 
-## 踢踢在說什麼
+- **在終端機的 Claude Code 裡**：輸入 `/plugin install tappy-tokens --marketplace TTMoon1030/tappy-tokens`
+- **桌面版 Claude 的 Code 分頁**：按輸入框旁的 **+** → **Plugins** → **Add marketplace**，填 `TTMoon1030/tappy-tokens`，再按 **Add plugin**。
+- **更新**：先執行 `claude plugin marketplace update tappy-tokens`，再執行 `claude plugin update tappy-tokens@tappy-tokens`，然後開新對話。目前的版本寫在「設定」頁最下面。
+- **移除**：`claude plugin uninstall tappy-tokens@tappy-tokens`。用量紀錄會留著，不要的話自己刪掉 `~/.claude/tappy-tokens/`。
 
-![踢踢的十種表情](docs/images/faces.png)
+</details>
+
+## 怎麼看
+
+![面板：首頁、這個對話、本週](docs/images/panel.png)
+
+| 分頁 | 看什麼 |
+| --- | --- |
+| **首頁** | 現在在做什麼、這件事和整個對話用了多少、其他對話、本週額度還剩多少 |
+| **這個對話** | 每件事和每個階段各用多少；對話太長時可以一鍵整理 |
+| **本週** | 每個對話、每天各用多少，可以往前翻三週；換方案夠不夠用 |
+| **設定** | 方案、幣別、踢踢待在哪、用多少要提醒 |
+
+**新內容**是 Claude 寫的和第一次讀進來的；**重讀前文**是每走一步都要把之前的對話再讀一次。長對話大多是重讀，單價低很多，所以分開列。
+
+### 踢踢在說什麼
+
+![踢踢的十種表情](docs/images/faces.webp)
+
+<details>
+<summary>每種樣子的意思</summary>
 
 | 樣子 | 意思 |
 | --- | --- |
@@ -56,6 +90,8 @@ claude plugin install tappy-tokens@tappy-tokens
 | > <、抱著臉 | 沒跑完 |
 | 半閉眼 | 本週額度剩不到 20% |
 | 閉眼、不動 | 閒了 5 分鐘，睡著了 |
+
+</details>
 
 踢踢可以待在輸入框上方、變成浮動小視窗、或不出現，在「設定」裡選。終端機不能畫圖，用文字臉代替，例如 `[•‿•]`。
 
@@ -81,7 +117,7 @@ claude --plugin-dir .        用這個資料夾的版本開一個對話
 - 出新模型或改價：`hooks/prices.ts`；方案費用和週額度：`hooks/plans.ts`。
 - 造型和動畫：[踢踢怎麼來的](docs/character.md)。
 
-回報問題請附上作業系統、`claude --version`，和（遮掉個資的）畫面。
+[回報問題](https://github.com/TTMoon1030/tappy-tokens/issues)請附上作業系統、`claude --version`，和（遮掉個資的）畫面。
 
 ## 授權
 
