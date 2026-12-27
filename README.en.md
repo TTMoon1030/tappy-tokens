@@ -135,7 +135,7 @@ Press Tappy to open the panel → **Settings** → **Tappy’s size**:
 
 - No network access. Nothing leaves your computer.
 - **Reads** the transcripts in `~/.claude/projects/` to count tokens and fill in older conversations.
-- **Writes** `~/.claude/tappy-tokens/`: token counts, amounts, project folder names, and the first 80 characters of each task.
+- **Writes** `~/.claude/tappy-tokens/`: token counts, amounts, project folder names, the first 80 characters of each task, and which version each chat runs.
 - Runs `/compact` only when you press “Compact this chat”.
 
 ## How accurate is it?

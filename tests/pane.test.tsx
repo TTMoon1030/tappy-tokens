@@ -1007,12 +1007,12 @@ test('踢踢的環境可以換：飛碟、料理和辦公室，選了馬上變�
   expect(await alts()).toEqual(['廚房', '踢踢'])
   await ui.press({ key: 'place-office' })
   expect(await alts()).toEqual(['辦公室的工作台', '踢踢'])
-  expect(world.kept['settings']).toMatchObject({ place: 'office' })
+  expect(world.kept['settings']).toMatchObject({ scene: 'office', place: 'office' })
   await ui.press({ key: 'tab-now' })
   expect(await alts()).toContain('辦公室的工作台')
 
   // 別的對話改回飛碟。
-  world.kept['settings'] = { ...(world.kept['settings'] as object), place: 'saucer' }
+  world.kept['settings'] = { ...(world.kept['settings'] as object), scene: 'saucer', place: 'saucer' }
   await clock.advance(15_000)
   expect(await alts()).toContain('飛碟裡面')
   await ui.unmount()
@@ -1022,6 +1022,67 @@ test('踢踢的環境可以換：飛碟、料理和辦公室，選了馬上變�
   await text.press({ key: 'tab-settings' })
   expect(await text.find({ key: 'place-office' })).toBeUndefined()
   await text.unmount()
+})
+
+test('不同版本的對話共用設定：選了新環境，舊版也畫得出來；不認得的設定不會讓面板空白', async ($, on) => {
+  const { world, clock } = engine(on, {}, { settings: { hasPlan: true, plan: 'max', place: 'kitchen' } })
+  await start($)
+  const ui = await $.ui.mount({ ...pane(), surface: 'desktop' })
+  const alts = async () => (await ui.findAll({ type: 'Svg' })).map(svg => svg.props['alt'])
+  // 1.6.0 直接把料理存進 place，1.5.0 讀到就空白：一載入就改寫成 1.5.0 認得的，自己照樣是料理。
+  expect(await alts()).toContain('廚房')
+  expect(world.kept['settings']).toMatchObject({ scene: 'kitchen', place: 'saucer', plan: 'max' })
+
+  // 以後的版本存了這裡不認得的東西：照樣畫得出來，也不會把人家存的弄丟。
+  world.kept['settings'] = { ...(world.kept['settings'] as object), scene: 'moon', seat: 'sky', size: 'huge', lang: 'fr', pet: 'cat' }
+  await clock.advance(15_000)
+  expect((await alts()).length).toBeGreaterThan(1)
+  await ui.press({ key: 'tab-settings' })
+  await ui.press({ key: 'place-kitchen' })
+  expect(world.kept['settings']).toMatchObject({ scene: 'kitchen', place: 'saucer', seat: 'band', lang: 'zh', pet: 'cat' })
+
+  // 舊版的對話改了環境（它只會寫 place），這裡要跟上。
+  world.kept['settings'] = { hasPlan: true, plan: 'max', place: 'office' }
+  await clock.advance(15_000)
+  await ui.press({ key: 'tab-now' })
+  expect(await alts()).toContain('辦公室的工作台')
+  await ui.unmount()
+})
+
+test('換成新版時：事情做到一半的狀態接得下去，並記下這個對話跑的是哪一版', async ($, on) => {
+  const { world, clock } = engine(on, {}, FIRST)
+  await start($)
+  await clock.advance(100)
+  const mark = `${HOME}/tappy-tokens/open/s1.json`
+  expect(JSON.parse(world.files[mark] ?? '{}')).toMatchObject({ version: VERSION })
+
+  await $.turn.start({ turnId: 't1', text: '做一件事' })
+  // 重新載入會再跑一次 session.start；事情還沒做完，就不能變回待命。
+  await start($)
+  const button = await $.ui.mount({ plugin: 'tappy-tokens', component: 'AbovePrompt', surface: 'desktop', props: { hasSurvey: false } } as never)
+  expect(await button.find({ type: 'Text', text: /想一想/ })).toBeDefined()
+  await $.turn.complete({ turnId: 't1', answer: '', durationMs: 1000, isAborted: false, reason: 'answer' })
+  await clock.advance(9_000)
+  await start($)
+  expect(await button.find({ type: 'Text', text: /想一想/ })).toBeUndefined()
+  await button.unmount()
+})
+
+test('面板畫不出來時說明原因，不留一片空白；別的版本留的紙條看不懂就跳過', async ($, on) => {
+  const { world, clock } = engine(on, {}, FIRST)
+  await start($)
+  const ui = await $.ui.mount({ ...pane(), surface: 'desktop' })
+  world.files = { ...world.files, ...slip('s8', 'dance' as MoodKind, START) }
+  await clock.advance(5_000)
+  expect(await ui.find({ type: 'Text', text: /s8 的事/ })).toBeUndefined()
+  expect(await ui.find({ key: 'reload' })).toBeUndefined()
+
+  // 紙條裡的用量壞了，算不出來。
+  world.files = { ...world.files, ...slip('s9', 'work', START, { task: { startedAt: START } }) }
+  await clock.advance(5_000)
+  await ui.press({ key: 'reload' })
+  expect(world.draft).toBe('/reload-plugins')
+  await ui.unmount()
 })
 
 test('每種狀態播對的那一段，而且圖都在 app 收得下的大小內', () => {

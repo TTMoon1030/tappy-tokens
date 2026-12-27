@@ -28,6 +28,20 @@ export async function feel($: EngineInterface, kind: MoodKind, note = ''): Promi
   await update($, mood, held => ({ ...held, kind, note, since }))
 }
 
+/**
+ * 剛載入時的樣子。事情做到一半換成新版的話，接著原本的狀態，不要變回待命；
+ * 小幫手的名單跟著舊程式不見了，從零數起。
+ */
+export async function wakeUp($: EngineInterface, isRunning: boolean): Promise<void> {
+  const { kind } = await read($, mood)
+
+  if (isRunning && (kind === 'think' || kind === 'work' || kind === 'wait')) {
+    await update($, mood, held => ({ ...held, helpers: 0 }))
+  } else {
+    await feel($, 'idle')
+  }
+}
+
 /** 一輪結束：開心或難過一下，再回到待命。 */
 export async function settleMood($: EngineInterface, kind: 'done' | 'oops' | 'idle'): Promise<void> {
   await feel($, kind)

@@ -15,13 +15,16 @@ import {
   startTask,
 } from './book'
 import { importOld, loadPast, loadViewed, stampOf } from './history'
+import { known, needsMending, packed } from './kept'
+import type { Choice } from './kept'
 import { guess, say, speak } from './lang'
 import { leave, lookAround, readOthers, share } from './live'
 import type { Week } from './pace'
 import { allowanceOf, learnFrom } from './plans'
-import { countHelper, dozeOff, feel, followSession, noteOf, readMood, settleMood } from './mood'
-import { drawBuddy, drawButton, drawPane } from './pane'
+import { countHelper, dozeOff, feel, followSession, noteOf, readMood, settleMood, wakeUp } from './mood'
+import { drawBuddy, drawButton, drawPane, drawTrouble } from './pane'
 import { checkVersion, offerReload, readRenewal } from './renew'
+import { checkIn, checkOut } from './roll'
 import { mentionLength, noteCompacted, readTidying, resetTidying, tidy } from './tidy'
 
 const PANE = 'tappy-tokens'
@@ -89,8 +92,7 @@ const learn = async ($: EngineInterface, { thisWeek }: Past, week: Week): Promis
   }
 
   const next = await update($, look, before => ({ ...before, learned }))
-  const settings = (await $.store.get('settings')) as Choice | undefined
-  await $.store.set('settings', { ...settings, learned })
+  await $.store.set('settings', packed(await $.store.get('settings'), { learned }))
 
   return allowanceOf(next) !== allowanceOf(held)
 }
@@ -192,8 +194,6 @@ const startImport = async ($: EngineInterface, isRepair = false): Promise<void> 
   }
 }
 
-type Choice = Partial<Omit<Look, 'tab' | 'open' | 'enteredAt' | 'weeksAgo'>>
-
 /**
  * 照設定打開或收起浮動小視窗。只有桌面版有這種小視窗，別的地方會變成一般面板，所以不開。
  */
@@ -215,9 +215,9 @@ const choose = async ($: EngineInterface, choice: Choice): Promise<void> => {
   const held = await update($, look, before => ({ ...before, ...choice, hasPlan }))
   speak(held.lang)
   const { lang, isTwd, rate, basis, plan, isPaygo, allowances, learned, sort, seat, size, place, alarm, isExpert } = held
-  await $.store.set('settings', {
+  await $.store.set('settings', packed(await $.store.get('settings'), {
     lang, isTwd, rate, basis, plan, hasPlan, isPaygo, allowances, sort, seat, size, place, alarm, isExpert, ...(learned && { learned }),
-  })
+  }))
 
   if (choice.seat !== undefined) {
     await seatBuddy($)
@@ -251,8 +251,20 @@ const setAllowance = async ($: EngineInterface, text: string): Promise<void> => 
   }
 }
 
+/** 讀共用的設定；存法會讓舊版畫不出來的話，順手改成舊版也看得懂的。 */
+const readKept = async ($: EngineInterface): Promise<Choice | undefined> => {
+  const stored = await $.store.get('settings')
+  const choices = known(stored)
+
+  if (needsMending(stored)) {
+    await $.store.set('settings', packed(stored, choices ?? {}))
+  }
+
+  return choices
+}
+
 const restoreLook = async ($: EngineInterface): Promise<void> => {
-  const choices = (await $.store.get('settings')) as Choice | undefined
+  const choices = await readKept($)
 
   // 沒有 hasPlan 的是舊版留下的設定，那時候改任何設定都會連方案一起存。
   const hasPlan = choices?.hasPlan ?? choices?.plan !== undefined
@@ -266,7 +278,7 @@ const restoreLook = async ($: EngineInterface): Promise<void> => {
 
 /** 在別的對話改了語言、位置、大小或環境，這裡也跟著變。 */
 const followLook = async ($: EngineInterface): Promise<void> => {
-  const choices = (await $.store.get('settings')) as Choice | undefined
+  const choices = await readKept($)
   const held = await read($, look)
   const { lang = held.lang, seat = held.seat, size = held.size, place = held.place } = choices ?? {}
 
@@ -349,7 +361,8 @@ export const register: Register = on => {
     await update($, importing, () => null)
     await resetTidying($)
     await openConversation($)
-    await feel($, 'idle')
+    await wakeUp($, (await readConversation($)).tasks.at(-1)?.runningSince != null)
+    inBackground(checkIn($, homeFolder()))
     inBackground(seatBuddy($))
     $.clock.every(15_000, () => inBackground(tick($)))
     // 等你的事要快點看到，所以看別的對話比較勤；只讀幾個小檔，沒變就不重讀。
@@ -450,6 +463,7 @@ export const register: Register = on => {
   on('session.end', async ($, e, next) => {
     await leave($, homeFolder())
     await flush($)
+    await checkOut($, homeFolder()).catch(() => undefined)
 
     return next(e)
   })
@@ -509,8 +523,11 @@ export const register: Register = on => {
       viewRow: (row: Pick<PastRow, 'ids' | 'title'>) => viewRow($, row),
     }
 
-    return e.props.placement === 'widget'
-      ? drawBuddy(ui, scene)
-      : drawPane(ui, scene)
+    try {
+      return e.props.placement === 'widget' ? drawBuddy(ui, scene) : drawPane(ui, scene)
+    } catch (error) {
+      // 畫不出來就說一聲，並給一條路；不接住的話，app 只會顯示一片空白。
+      return drawTrouble(ui, scene, String(error))
+    }
   })
 }

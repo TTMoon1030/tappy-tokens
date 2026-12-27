@@ -861,6 +861,27 @@ export const drawPane = (ui: Ui, scene: Scene) => {
   )
 }
 
+/** 面板畫不出來時：說明原因和怎麼辦，不留一片空白。 */
+export const drawTrouble = ({ Box, Text, Button }: Ui, { look, reload }: Pick<Scene, 'look' | 'reload'>, problem: string) => {
+  speak(look.lang)
+
+  return (
+    <Box flexDirection="column" gap="sm">
+      <Text weight="semibold">{say('踢踢的面板畫不出來', 'Tappy can’t draw this panel')}</Text>
+      <Text size="footnote">
+        {say(
+          '多半是這個對話還在用舊版。按一下會把指令填進輸入框，按 Enter 重新載入就好，用量紀錄不會不見。',
+          'This chat is probably still on an older version. Press the button to put the command in the prompt box, then Enter to reload. Your usage records are safe.',
+        )}
+      </Text>
+      <Box>
+        <Button key="reload" variant="primary" label={say('重新載入踢踢', 'Reload Tappy')} onPress={reload} />
+      </Box>
+      <Text size="caption" dimColor>{problem}</Text>
+    </Box>
+  )
+}
+
 export type BuddyScene = Pick<Scene, 'now' | 'look' | 'week' | 'at' | 'Svg' | 'mood' | 'others' | 'renewal'>
 
 /** 這次任務和整個對話各花多少美元。 */

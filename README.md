@@ -153,7 +153,7 @@ claude plugin install tappy-tokens@tappy-tokens
 
 - 完全不連網，資料不會離開你的電腦。
 - 會**讀** `~/.claude/projects/` 裡的對話紀錄，用來算 token 和補算舊對話。
-- 會**寫** `~/.claude/tappy-tokens/`：token 數、金額、專案資料夾名稱，和每件事開頭的 80 個字。
+- 會**寫** `~/.claude/tappy-tokens/`：token 數、金額、專案資料夾名稱、每件事開頭的 80 個字，和每個對話跑的是哪一版。
 - 你按「整理這個對話」時，會替你執行 `/compact`。除此之外不會動你的對話。
 
 ## 金額準不準

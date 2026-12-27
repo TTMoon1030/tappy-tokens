@@ -82,11 +82,14 @@ export async function share(
   await $.fs.write(`${folderOf(home)}/${id}.json`, JSON.stringify(mine)).catch(() => undefined)
 }
 
+const KINDS: readonly unknown[] = ['idle', 'think', 'work', 'wait', 'done', 'oops', 'sleep'] satisfies readonly MoodKind[]
+
+/** 別的對話可能是別的版本；看不懂它在做什麼，就當作沒看到。 */
 const parse = (text: string): LiveRow | undefined => {
   try {
     const row = JSON.parse(text) as LiveRow
 
-    return typeof row.id === 'string' && typeof row.at === 'number' && row.task ? row : undefined
+    return typeof row.id === 'string' && typeof row.at === 'number' && KINDS.includes(row.kind) && row.task ? row : undefined
   } catch {
     return undefined
   }
