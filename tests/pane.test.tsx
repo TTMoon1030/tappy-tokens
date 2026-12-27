@@ -1,7 +1,8 @@
-import type { On } from 'claude-code'
+import type { On, PromptOrigin } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 
+import { isByPerson, isCall } from '../hooks/call'
 import { count, duration } from '../hooks/format'
 import { guess, say, speak, stored, storedTitle } from '../hooks/lang'
 import { noteOf } from '../hooks/mood'
@@ -770,7 +771,7 @@ test('可以藏起輸入框上方的按鈕；下指令打開面板，回覆的�
   const ui = await $.ui.mount({ ...pane(), surface: 'desktop' })
   await ui.press({ key: 'tab-settings' })
   await ui.press({ key: 'seat-off' })
-  expect(await ui.find({ type: 'Text', text: /輸入 \/tappy/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /輸入 Call TT 或 \/tappy/ })).toBeDefined()
   await ui.unmount()
   const button = await $.ui.mount({ ...band, surface: 'desktop' })
   expect(await button.find({ key: 'toggle' })).toBeUndefined()
@@ -943,6 +944,52 @@ test('踢踢的大小可以調：圖和字一起變，有上下限，別的對�
   const later = await $.ui.mount({ ...band, surface: 'desktop' })
   expect((await later.find({ type: 'Svg' }))?.props['width']).toBe(28)
   await later.unmount()
+})
+
+test('打 Call TT：打開並重新整理面板，不送給 Claude；夾在別的話裡照常送出', async ($, on) => {
+  const { world, clock } = engine(on, {}, FIRST)
+  const sent: string[] = []
+  on('prompt.submit', (_, e) => {
+    sent.push(e.text)
+
+    return { text: e.text }
+  })
+  await start($)
+
+  const typed = (text: string, origin: PromptOrigin = { kind: 'composer' }) =>
+    $.prompt.submit({ text, wait: false, origin })
+
+  expect((await typed('Call TT')).drop).toBe(`踢踢 ${VERSION} 來了，面板已經更新。`)
+  expect(world.panes).toEqual(['tappy-tokens'])
+  // 已經開著：關掉重開，不會變成兩個。
+  expect((await typed('  call tt! ')).drop).toBeDefined()
+  expect(world.panes).toEqual(['tappy-tokens'])
+  expect(sent).toEqual([])
+
+  await typed('幫我查 Call TT 是什麼')
+  await typed('call tts')
+  await typed('Call TT', { kind: 'peer' })
+  expect(sent).toEqual(['幫我查 Call TT 是什麼', 'call tts', 'Call TT'])
+
+  // 有新版時，順便說怎麼換。
+  world.release = '99.0.0'
+  await clock.advance(30_000)
+  expect((await typed('call tt')).drop).toMatch(/新版 99\.0\.0 可以用了/)
+})
+
+test('口令只認整句話，也只認使用者自己送出的', () => {
+  for (const text of ['Call TT', 'call tt', 'CALLTT', 'call-tt', 'Ｃａｌｌ　ＴＴ', 'Call TT。\n']) {
+    expect(isCall(text)).toBe(true)
+  }
+
+  for (const text of ['', 'call', 'tt', 'call ttt', 'please call tt', 'call tt now', '/call tt']) {
+    expect(isCall(text)).toBe(false)
+  }
+
+  expect(isByPerson({ kind: 'bridge' })).toBe(true)
+  expect(isByPerson({ kind: 'peer' })).toBe(false)
+  expect(isByPerson({ kind: 'scheduled-trigger' })).toBe(false)
+  expect(isByPerson({ kind: 'plugin', name: 'x', asUser: true })).toBe(false)
 })
 
 test('硬碟上有新版：開著的對話會提示，按一下把指令填進輸入框，不會蓋掉正在打的字', async ($, on) => {

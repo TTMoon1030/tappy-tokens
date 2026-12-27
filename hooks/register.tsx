@@ -14,6 +14,7 @@ import {
   startAgent,
   startTask,
 } from './book'
+import { greeting, isByPerson, isCall } from './call'
 import { importOld, loadPast, loadViewed, stampOf } from './history'
 import { known, needsMending, packed } from './kept'
 import type { Choice } from './kept'
@@ -320,6 +321,17 @@ const togglePane = async ($: EngineInterface): Promise<void> => {
   }
 }
 
+/** 叫踢踢出來：已經開著就關掉重開，畫面、設定和用量全部重新讀一次。回傳要說的話。 */
+const summon = async ($: EngineInterface): Promise<string> => {
+  if (await isPaneOpen($)) {
+    await $.ui.close({ id: PANE })
+  }
+
+  await openPane($)
+
+  return greeting(await readRenewal($))
+}
+
 /** 告訴別的對話這裡在做什麼。 */
 const tellOthers = async ($: EngineInterface): Promise<void> =>
   share($, homeFolder(), await readConversation($), await readMood($))
@@ -371,11 +383,22 @@ export const register: Register = on => {
     return next(e)
   })
 
-  on('command.run', { command: 'tappy-tokens' }, async $ => {
-    await openPane($)
+  // 只給人看，不放進 Claude 讀的內容，才不會為了看用量又花用量。
+  on('command.run', { command: 'tappy-tokens' }, async $ => ({ text: await summon($), isTextDisplayOnly: true }))
 
-    // 只給人看，不放進 Claude 讀的內容，才不會為了看用量又花用量。
-    return { text: say('踢踢來了，面板打開了。', 'Tappy is here. The panel is open.'), isTextDisplayOnly: true }
+  on('prompt.submit', async ($, e, next) => {
+    const isPlain = e.command === undefined && e.isMeta !== true && (e.attachments ?? []).length === 0
+
+    if (!isPlain || !isByPerson(e.origin) || !isCall(e.text)) {
+      return next(e)
+    }
+
+    try {
+      return { drop: await summon($) }
+    } catch (error) {
+      // 打不開也要攔下來；放過去的話，Claude 會花 token 猜這句話是什麼意思。
+      return { drop: say(`踢踢打不開：${String(error)}`, `Tappy couldn’t open: ${String(error)}`) }
+    }
   })
 
   // 自己關掉小視窗的人，讓踢踢回到輸入框上方，才不會找不到。

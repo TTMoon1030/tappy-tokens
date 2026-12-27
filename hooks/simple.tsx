@@ -1202,13 +1202,15 @@ export const alarmWords = ({ alarm }: Look): string =>
 const setupTab = (ui: Ui, scene: Scene) => {
   const { Box, Text } = ui
   const { look } = scene
-  const section = (title: string, control: unknown, note: string) => (
+  const section = (title: string, control: unknown, note?: string) => (
     <Box flexDirection="column" gap="xs">
       <Text weight="semibold">{title}</Text>
       {control as never}
-      <Text size="caption" dimColor>
-        {note}
-      </Text>
+      {note !== undefined && (
+        <Text size="caption" dimColor>
+          {note}
+        </Text>
+      )}
     </Box>
   )
 
@@ -1246,7 +1248,15 @@ const setupTab = (ui: Ui, scene: Scene) => {
         picker(ui, 'seat', seats(), look.seat, seat => scene.choose({ seat })),
         look.seat === 'widget'
           ? say('可以拖到聊天區角落或側邊欄。', 'Drag it to a corner of the chat or to the sidebar.')
-          : say('隨時輸入 /tappy 打開這裡。', 'Type /tappy any time to open this panel.'),
+          : undefined,
+      )}
+      {section(
+        say('叫踢踢出來', 'Call Tappy'),
+        <Text weight="bold">Call TT</Text>,
+        say(
+          '在輸入框打這句話，按 Enter，面板就會打開並重新整理。不會送給 Claude，不花 token。輸入 /tappy 也可以。',
+          'Type this in the prompt box and press Enter to open and refresh this panel. It isn’t sent to Claude and uses no tokens. /tappy works too.',
+        ),
       )}
       {look.seat !== 'off' && scene.Svg !== undefined && section(say('踢踢的大小', 'Tappy’s size'), sizePicker(ui, scene), sizeNote())}
       {section(

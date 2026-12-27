@@ -56,7 +56,7 @@ Mac、Windows、Linux 都一樣。需要支援 mod 的 [Claude Code](https://cod
   直接幫我打開專案頁面，請我自己按右上角的 Star。
 - 我不同意或沒回答：跳過，不要再問。
 
-三、最後告訴我怎麼開始用：開一個新對話，按輸入框上方的小機器人，或輸入 /tappy，
+三、最後告訴我怎麼開始用：開一個新對話，按輸入框上方的小機器人，或輸入 Call TT，
 第一次先選語言和我的 Claude 方案。
 ```
 
@@ -74,7 +74,7 @@ claude plugin install tappy-tokens@tappy-tokens
 
 **2. 開一個新對話**：踢踢會出現在輸入框上方。
 
-**3. 按牠一下**，或輸入 `/tappy`：第一次請先選語言和你的方案（Pro、Max、Ultra 或 API 付費），金額才會準。
+**3. 按牠一下**，或在輸入框打 `Call TT`（`/tappy` 也可以，都不花 token）：第一次請先選語言和你的方案（Pro、Max、Ultra 或 API 付費），金額才會準。
 
 <details>
 <summary>其他安裝方式、更新、移除</summary>
