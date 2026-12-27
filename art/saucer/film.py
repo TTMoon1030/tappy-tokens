@@ -25,7 +25,7 @@ import side
 # ---------- 操控飛碟的一輪 ----------
 
 # 每一格身體朝哪裡（度），一格 0.04 秒：正面按鍵和點火、轉到左邊推油門、甩到右邊調導航、回正。
-# 轉身前先往反方向蓄力，轉到了多轉一點再回正，看得出重量。hooks/scenery.ts 的 TURNS 和 pack.cjs 的 HOLDS 要跟著改。
+# 轉身前先往反方向蓄力，轉到了多轉一點再回正，看得出重量。hooks/saucer.ts 的 TURNS 和 pack.cjs 的 HOLDS 要跟著改。
 YAW = [0] * 12 + [6, -10, -40, -65, -74, -70] + [-68] * 10 + [-73, -57, -17, 30, 62, 75, 70] + [68] * 8 + [72, 52, 20, -4, 0]
 LAP = len(YAW)
 FRONT, LEFT, RIGHT = range(0, 12), range(18, 28), range(35, 43)
@@ -119,7 +119,7 @@ def bloom(path):
 
 class Cockpit:
     WIDE, HIGH = 600, 250
-    # 踢踢活動的範圍（畫面上的點）；hooks/scenery.ts 的 CELL 要一致。
+    # 踢踢活動的範圍（畫面上的點）；hooks/stage.ts 的 CELL 要一致。
     CELL = (160, 0, 440, 214)
 
     def __init__(self, scale=2, samples=110):

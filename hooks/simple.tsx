@@ -10,7 +10,8 @@ import type { Option, Scene, Ui } from './pane'
 import { picker } from './pane'
 import { PLANS, PLAN_IDS, correction, shareOn, weekFraction } from './plans'
 import { filmOf } from './robot'
-import { COLORS, CUP_DOLLARS, CUP_PRICE, cockpit, coffeeCups, dayBars, fuelGauge, meterBar, pilot, sceneOf, stageDot } from './scenery'
+import { PLACES } from './places'
+import { COLORS, CUP_DOLLARS, CUP_PRICE, coffeeCups, dayBars, fuelGauge, meterBar, stageDot } from './scenery'
 import type { Slice } from './scenery'
 import { FULL, columnsFor, playOnce, roomFor, rowsFor } from './shapes'
 import { isLong } from './tidy'
@@ -129,14 +130,14 @@ export const fuelWords = (week: Week, now: number): string => {
 }
 
 /** 現在在做什麼。 */
-const statusWords = ({ mood, now }: Scene): string => {
+const statusWords = ({ mood, now, look }: Scene): string => {
   const team = mood.helpers > 0 ? say(`，${mood.helpers} 個小幫手一起`, ` with ${many(mood.helpers, 'subagent')}`) : ''
 
   return {
     idle:
       now.tasks.length === 0
         ? say('跟 Claude 說句話，踢踢就開工', 'Say something to Claude and Tappy starts working')
-        : say('在駕駛艙待命，等你下一件事', 'In the cockpit, ready for the next task'),
+        : PLACES[look.place].resting(),
     sleep: say('沒事做，先休息一下', 'Nothing to do, taking a break'),
     think: say(`正在想怎麼做${team}`, `Thinking${team}`),
     work: say(`正在${mood.note}${team}`, `${capital(stored(mood.note))}${team}`),
@@ -218,7 +219,32 @@ const whereNow = ({ now }: Scene): string | undefined => {
     : undefined
 }
 
-/** 最上面：在飛碟裡忙的畫面，和這件事用了多少。 */
+/**
+ * 踢踢在牠的環境裡：兩張疊在一起，房間在後，踢踢在前。
+ * 替代文字不寫正在做什麼：底下已經有字，而且文字一變，app 就會把整張圖重載。
+ */
+const tableau = (ui: Ui, scene: Scene, Svg: NonNullable<Scene['Svg']>) => {
+  const { Box } = ui
+  const { look, mood, at } = scene
+  const place = PLACES[look.place]
+
+  return roomy(
+    ui,
+    scene,
+    250 / 600,
+    <Box flexDirection="column">
+      <Svg source={place.back(mood.kind, at)} alt={place.alt()} />
+      <Box position="absolute" top={0} left={0} right={0} flexDirection="column">
+        <Svg source={place.front(mood.kind)} alt={say('踢踢', 'Tappy')} />
+      </Box>
+    </Box>,
+  )
+}
+
+/** 選踢踢的環境；底下直接放畫面，選了馬上看得到。 */
+const places = (): readonly Option<Look['place']>[] => (['saucer', 'office'] as const).map(id => [id, PLACES[id].name()])
+
+/** 最上面：踢踢在忙的畫面，和這件事用了多少。 */
 const trip = (ui: Ui, scene: Scene) => {
   const { Box, Button, Text } = ui
   const { Svg, look, mood, now } = scene
@@ -231,19 +257,7 @@ const trip = (ui: Ui, scene: Scene) => {
   return (
     <Box flexDirection="column" gap="sm">
       {Svg !== undefined &&
-        // 替代文字不寫正在做什麼：底下已經有字，而且文字一變，app 就會把整張圖重載。
-        roomy(
-          ui,
-          scene,
-          250 / 600,
-          // 兩張疊在一起：駕駛艙在後，踢踢在前。
-          <Box flexDirection="column">
-            <Svg source={cockpit(sceneOf(mood.kind))} alt={say('飛碟駕駛艙', 'The cockpit of a flying saucer')} />
-            <Box position="absolute" top={0} left={0} right={0} flexDirection="column">
-              <Svg source={pilot(sceneOf(mood.kind))} alt={say('踢踢', 'Tappy')} />
-            </Box>
-          </Box>,
-        )}
+        tableau(ui, scene, Svg)}
       <Box flexDirection="column" gap={0.25}>
         <Text size="heading" weight="semibold" {...(mood.kind === 'wait' && { color: COLORS.HOT })}>
           {words}
@@ -1218,6 +1232,15 @@ const setupTab = (ui: Ui, scene: Scene) => {
         ),
         say(`1 美元算 ${look.rate} 元台幣。`, `US$1 counts as NT$${look.rate}.`),
       )}
+      {scene.Svg !== undefined &&
+        section(
+          say('踢踢的環境', 'Tappy’s place'),
+          <Box flexDirection="column" gap="xs">
+            {picker(ui, 'place', places(), look.place, place => scene.choose({ place }))}
+            {tableau(ui, scene, scene.Svg)}
+          </Box>,
+          say('首頁最上面的畫面會換成這裡，其他對話也會跟著換。', 'This is the scene at the top of Home. Your other chats change too.'),
+        )}
       {section(
         say('踢踢待在哪', 'Where Tappy stays'),
         picker(ui, 'seat', seats(), look.seat, seat => scene.choose({ seat })),

@@ -5,9 +5,12 @@ import type { Engine } from 'claude-code/testing'
 import { count, duration } from '../hooks/format'
 import { guess, say, speak, stored, storedTitle } from '../hooks/lang'
 import { noteOf } from '../hooks/mood'
+import { office, typist } from '../hooks/office'
 import { folderNext } from '../hooks/renew'
+import { cockpit, pilot } from '../hooks/saucer'
+import { sceneOf } from '../hooks/stage'
 import { filmOf, meterText, robot } from '../hooks/robot'
-import { cockpit, coffeeCups, dayBars, fuelGauge, pilot, sceneOf, stageDot } from '../hooks/scenery'
+import { coffeeCups, dayBars, fuelGauge, stageDot } from '../hooks/scenery'
 import { compared, fuelWords, helperTip, inCoffee, tipOf } from '../hooks/simple'
 import { VERSION } from '../hooks/version'
 import type { MoodKind } from '../types'
@@ -989,6 +992,35 @@ test('硬碟上有新版：開著的對話會提示，按一下把指令填進�
   expect(folderNext(`${cache}1.5.0`, both)).toMatch(/1\.5\.0$/)
 })
 
+test('踢踢的環境可以換：飛碟和辦公室，選了馬上變，會記住，別的對話也跟著換', async ($, on) => {
+  const { world, clock } = engine(on, {}, FIRST)
+  await start($)
+  const ui = await $.ui.mount({ ...pane(), surface: 'desktop' })
+  const alts = async () => (await ui.findAll({ type: 'Svg' })).map(svg => svg.props['alt'])
+  expect(await alts()).toContain('飛碟駕駛艙')
+
+  // 設定頁就看得到畫面，不用回首頁確認。
+  await ui.press({ key: 'tab-settings' })
+  expect(await alts()).toEqual(['飛碟駕駛艙', '踢踢'])
+  await ui.press({ key: 'place-office' })
+  expect(await alts()).toEqual(['辦公室的工作台', '踢踢'])
+  expect(world.kept['settings']).toMatchObject({ place: 'office' })
+  await ui.press({ key: 'tab-now' })
+  expect(await alts()).toContain('辦公室的工作台')
+
+  // 別的對話改回飛碟。
+  world.kept['settings'] = { ...(world.kept['settings'] as object), place: 'saucer' }
+  await clock.advance(15_000)
+  expect(await alts()).toContain('飛碟駕駛艙')
+  await ui.unmount()
+
+  // 終端機畫不出圖，就不用選。
+  const text = await $.ui.mount({ ...pane(), surface: 'terminal' })
+  await text.press({ key: 'tab-settings' })
+  expect(await text.find({ key: 'place-office' })).toBeUndefined()
+  await text.unmount()
+})
+
 test('每種狀態播對的那一段，而且圖都在 app 收得下的大小內', () => {
   const kinds: MoodKind[] = ['idle', 'think', 'work', 'wait', 'done', 'oops', 'sleep']
   const base = { note: '', helpers: 0, left: 0.5 }
@@ -1515,9 +1547,9 @@ test('對話太長：做完事提醒一次，按一下就整理；在跑的時�
 
 test('首頁的圖都在 app 收得下的大小內', () => {
   for (const scene of ['busy', 'wait', 'cheer', 'calm', 'nap'] as const) {
-    const [behind, front] = [cockpit(scene), pilot(scene)]
+    const rooms = [cockpit(scene), ...(['day', 'dusk', 'night'] as const).map(phase => office(scene, phase))]
 
-    for (const art of [behind, front]) {
+    for (const art of [...rooms, pilot(scene), typist(scene)]) {
       const words = art.replace(/base64,[^"]+/g, '')
       expect(art.length).toBeLessThan(131_072)
       expect(/NaN|undefined/.test(words)).toBe(false)
@@ -1526,10 +1558,11 @@ test('首頁的圖都在 app 收得下的大小內', () => {
       expect(named.filter(name => !words.includes(`@keyframes ${name}{`))).toEqual([])
     }
 
-    // 窗外和螢幕的內容要墊在駕駛艙後面，前面的零件才擋得住它。
-    const cabin = behind.lastIndexOf('<image width="600"')
-    expect(behind.lastIndexOf('<g transform="matrix')).toBeLessThan(cabin)
-    expect(front).not.toContain('matrix')
+    // 窗外和螢幕的內容要墊在房間後面，前面的東西才擋得住它；只有辦公室主機櫃的燈是貼在櫃子上。
+    for (const [i, art] of rooms.entries()) {
+      const inFront = art.slice(art.lastIndexOf('<image width="600"')).match(/<g transform="matrix/g)?.length ?? 0
+      expect(inFront).toBe(i === 0 ? 0 : 1)
+    }
   }
 
   const drawn = [fuelGauge(0.05, true), coffeeCups(0, true), coffeeCups(2.4, true), coffeeCups(30, false), dayBars([0, 4000, 12_345_678, 250_000_000].map(tokens => ({ at: START, tokens })), true), stageDot(3, true)]
@@ -1727,6 +1760,7 @@ test('英文的數字、時間和存成中文的短詞', () => {
     expect(storedTitle('my own words')).toBe('my own words')
     expect(cockpit('wait')).toContain('>turn<')
     expect(cockpit('cheer')).toContain('>Done<')
+    expect(office('wait', 'day')).toContain('Your turn')
   } finally {
     speak('zh')
   }

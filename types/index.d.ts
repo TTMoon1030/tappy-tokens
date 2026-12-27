@@ -133,6 +133,9 @@ export type Learned = { plan: PlanId; allowance: number; percent: number; resets
 
 export type Lang = 'zh' | 'en'
 
+/** 踢踢待在哪個環境，見 hooks/places.ts。 */
+export type Place = 'saucer' | 'office'
+
 export type Look = {
   lang: Lang
   /** talk 是簡單版的「這個對話」。 */
@@ -159,6 +162,8 @@ export type Look = {
   seat: 'band' | 'widget' | 'off'
   /** 踢踢多大，百分比；100 是原本的大小，圖和旁邊的字一起變。 */
   size: number
+  /** 首頁大畫面的環境。 */
+  place: Place
   alarm: Alarm
   /** 「本週」正在看幾週前，0 是這一週。 */
   weeksAgo: number

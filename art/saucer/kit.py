@@ -188,7 +188,7 @@ def clear(tone="#ffffff", rough=0.02, body=0.05):
 
 
 def screen(tone=MINT, power=1.2):
-    """螢幕：鏡頭直接看到的地方挖空，內容由 hooks/scenery.ts 墊在後面，前面的東西自然會擋住它；對房間來說它是一盞燈。"""
+    """螢幕：鏡頭直接看到的地方挖空，內容由 hooks/saucer.ts 墊在後面，前面的東西自然會擋住它；對房間來說它是一盞燈。"""
     key = ("screen", tone, power)
     if key in m._made:
         return m._made[key]

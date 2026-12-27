@@ -25,7 +25,7 @@ While a task runs, it is busy at the controls of its flying saucer. Click it to 
 - **Usage per task**: this chat, each task and each stage, updated as it runs.
 - **In money you actually pay**: your plan's monthly fee split by weekly usage, or API prices if you pay per token.
 - **One robot for all your chats**: see which others are running or waiting for you.
-- **Any size you like**: shrink Tappy above the prompt box to 50%, or grow it to 250%.
+- **Your choice of place and size**: let Tappy fly a saucer or work in an office, and set its size above the prompt box from 50% to 250%.
 - **Heads-up on heavy tasks**: a notice for every 5% of the weekly limit one task uses. It never stops a task.
 - **Costs no tokens itself**: no model calls, no network, nothing added to your conversation.
 
@@ -95,13 +95,19 @@ claude plugin install tappy-tokens@tappy-tokens
 | **Home** | What is happening now, usage of this task and chat, other chats, weekly limit left |
 | **This chat** | Usage of every task and stage; compact the chat with one click when it gets too long |
 | **Week** | Usage per chat and per day, up to three weeks back; whether another plan would be enough |
-| **Settings** | Language, plan, currency, where Tappy sits, how big Tappy is, when to warn you |
+| **Settings** | Language, plan, currency, Tappy’s place, where it sits, how big it is, when to warn you |
 
 **New** is what Claude wrote or read for the first time. **Re-read** is the earlier chat, read again at every step. Most of a long chat is re-reading, at a much lower price, so the two are shown separately.
 
 ### What Tappy is telling you
 
 ![Tappy's ten faces](docs/images/faces-en.webp)
+
+### Give Tappy a different place
+
+![Left: working the controls of a flying saucer. Right: typing at a desk in an office](docs/images/places.png)
+
+Go to **Settings** → **Tappy’s place** and pick **Flying saucer** or **Office**. It changes right away, and other open chats follow within about 15 seconds. The light in the office follows the time of day.
 
 ### Make Tappy bigger or smaller
 
