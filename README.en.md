@@ -4,7 +4,7 @@
 
 **A little robot that shows where your Claude Code tokens go**
 
-While a task runs, it types frantically across several devices. Click it to see how many<br>tokens the task used, what that is worth, and how much of your weekly limit is left.
+While a task runs, it is busy at the controls of its flying saucer. Click it to see how many<br>tokens the task used, what that is worth, and how much of your weekly limit is left.
 
 [![Tests](https://github.com/TTMoon1030/tappy-tokens/actions/workflows/test.yml/badge.svg)](https://github.com/TTMoon1030/tappy-tokens/actions/workflows/test.yml)
 [![MIT license](https://img.shields.io/badge/license-MIT-ff7a52)](LICENSE)
@@ -12,7 +12,7 @@ While a task runs, it types frantically across several devices. Click it to see 
 
 [Install](#install) · [What you see](#what-you-see) · [Privacy](#privacy) · [繁體中文](README.md)
 
-<img src="docs/images/demo-en.webp" width="960" alt="Demo: after a task is sent, Tappy starts typing while tokens and cost go up; the second tab shows each stage; it waves when it needs an answer and cheers when done">
+<img src="docs/images/demo-en.webp" width="960" alt="Demo: after a task is sent, Tappy starts flying its saucer while tokens and cost go up; the second tab shows each stage; it waves when it needs an answer and cheers when done">
 
 <sub>Sample data. Tappy and the panel on the right are drawn by the mod's own code; the chat on the left is a simplified mock-up.</sub>
 
@@ -81,7 +81,7 @@ claude plugin install tappy-tokens@tappy-tokens
 
 - **Inside a terminal Claude Code session**: `/plugin install tappy-tokens --marketplace TTMoon1030/tappy-tokens`
 - **Desktop app, Code tab**: click **+** next to the prompt box → **Plugins** → **Add marketplace**, enter `TTMoon1030/tappy-tokens`, then **Add plugin**.
-- **Update**: run `claude plugin marketplace update tappy-tokens`, then `claude plugin update tappy-tokens@tappy-tokens`, and start a new conversation. The version is at the bottom of Settings.
+- **Update**: run `claude plugin marketplace update tappy-tokens`, then `claude plugin update tappy-tokens@tappy-tokens`, and start a new conversation. In chats that are already open, Tappy says a new version is ready: open the panel, press the button, then Enter, and there's no need to reopen them. (Versions before 1.4.0 don't say so. Send `/reload-plugins` in the chat instead.) The version is at the bottom of Settings.
 - **Uninstall**: `claude plugin uninstall tappy-tokens@tappy-tokens`. Your usage history stays in `~/.claude/tappy-tokens/`; delete that folder if you don't want it.
 
 </details>

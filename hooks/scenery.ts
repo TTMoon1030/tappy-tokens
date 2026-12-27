@@ -1,13 +1,14 @@
 import type { MoodKind } from '../types'
 import { coffee } from './film/coffee'
-import { busy, calm, cheer, nap, screens, set, shade, wait } from './film/desk'
+import { busy, calm, cheer, nap, wait } from './film/desk'
+import { moon, planet, presses, screens, set } from './film/ship'
 import { count } from './format'
 import { say } from './lang'
 import { steps } from './robot'
+import { space, stars } from './space'
 
 /**
- * 簡單版首頁的圖：在好幾台裝置間忙的工作台、額度錶、大冰美、每天的長條。
- * 白色桌面、深灰裝置，只有主角和少數按鍵是珊瑚色；沒有用處的裝飾就不放。
+ * 簡單版首頁的圖：在飛碟裡操控面板的踢踢、額度錶、大冰美、每天的長條。
  * 3D 都是先算好的（art/），動作用 CSS 播；使用者要求減少動態時停在完成的樣子。
  */
 
@@ -21,8 +22,14 @@ export type Strip = {
   ms: readonly number[]
   /** 圖一列放幾格；沒寫就是全部一列。 */
   columns?: number
-  /** 每一格底下要墊哪一格身體，-1 是不用墊。打字時身體不動，只換手，圖才夠小。 */
+  /** 每一格在哪張圖的第幾個；沒寫就是照順序。 */
+  frame?: readonly number[]
+  /** 每一格底下要墊哪一個身體，-1 是不用墊。操作面板時身體不動，只換手，圖才夠小。 */
   body?: readonly number[]
+  /** 那幾個不動的身體，排成一列。 */
+  bodies?: string
+  /** 墊了身體的格子，手在這張圖裡。 */
+  arms?: { columns: number; count: number; image: string }
   image: string
 }
 
@@ -41,29 +48,11 @@ const open = (width: number, height: number): string =>
 
 const photo = (data: string): string => `href="data:image/avif;base64,${data}"`
 
-// ---- 工作台 ----
-
-export type Phase = 'day' | 'dusk' | 'night'
-
-export const phaseOf = (at: number): Phase => {
-  const hour = new Date(at).getHours()
-
-  return hour >= 6 && hour < 17 ? 'day' : hour >= 17 && hour < 19 ? 'dusk' : 'night'
-}
-
-/** 房間的顏色；shade 是蓋在家具上的夜色，螢幕和主角自己會發光，所以不蓋。 */
-const ROOM: Readonly<Record<Phase, { wall: string; low: string; floor: string; near: string; shade: string }>> = {
-  day: { wall: '#d5dfe9', low: '#e9eff5', floor: '#d3dae2', near: '#e6ebf0', shade: '' },
-  dusk: { wall: '#cdb3b4', low: '#f3d8c6', floor: '#d6b9ac', near: '#ecd6c8', shade: 'fill="#d9794a" opacity=".12"' },
-  night: { wall: '#141924', low: '#1e2532', floor: '#1a202b', near: '#262e3c', shade: 'fill="#0b0f18" opacity=".55"' },
-}
-
-/** 牆和地板的交界，跟 3D 鏡頭看到的後牆位置一致。 */
-const HORIZON = 97
+// ---- 飛碟駕駛艙 ----
 
 export type Scene = 'busy' | 'wait' | 'cheer' | 'calm' | 'nap'
 
-/** 跑任務就在幾台裝置間轉來轉去瘋狂打字，等你就停手揮手，做完就歡呼。 */
+/** 跑任務就在幾組面板間轉來轉去操控飛碟，等你就停手揮手，做完就歡呼。 */
 export const sceneOf = (kind: MoodKind): Scene =>
   kind === 'think' || kind === 'work'
     ? 'busy'
@@ -77,151 +66,153 @@ export const sceneOf = (kind: MoodKind): Scene =>
 
 const STRIPS = { busy, wait, cheer, calm, nap }
 
-const ICE = '#8fb4d9'
-const PALE = '#e9eef5'
-const MINT = '#43e08c'
+/** 主角那一格放在畫面的哪裡；跟 art/saucer/film.py 的 Cockpit.CELL 一致。 */
+const CELL = { x: 160, y: 0 }
+
+const CREAM = '#ffe9c9'
+const MINT = '#7fe8c0'
+const RED = '#ff5148'
 
 type Glass = keyof typeof screens
 
-/**
- * 每面螢幕的平面大小；內容照這個畫，再用矩陣貼到 3D 的螢幕上。
- * 裝置都正對著主角，所以只有鏡頭真的看得到正面的才在這裡；兩台筆電我們看到的是背面。
- */
-const GLASS: Readonly<Record<Glass, readonly [number, number]>> = {
-  wide_left: [200, 101],
-  wide_right: [200, 101],
-  tablet: [96, 68],
-  phone: [42, 80],
-  rack: [66, 140],
-}
-
-const bar = (x: number, y: number, width: number, height: number, fill: string, more = ''): string =>
-  `<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="${Math.min(3, height / 2)}" fill="${fill}"${more}/>`
-
-/** 一行一行的程式碼。畫兩份接在一起，往上捲就看不到接縫。 */
-const code = (rows: number, gap: number, wide: number, copies: number): string =>
-  Array.from({ length: rows * copies }, (_, i) => {
-    const n = i % rows
-    const indent = [0, 8, 16, 16, 8, 24, 16, 0][n % 8] ?? 0
-    const first = wide * (0.16 + ((n * 7) % 5) * 0.05)
-    const second = wide * (0.18 + ((n * 5) % 4) * 0.09)
-
-    return bar(8 + indent, 8 + i * gap, first, 4.5, [CORAL, ICE, PALE][n % 3] ?? PALE) + bar(13 + indent + first, 8 + i * gap, second, 4.5, PALE, ' opacity=".55"')
-  }).join('')
-
-const BARS = [38, 62, 30, 74, 50, 66, 44, 58]
-
-const chart = BARS.map((tall, i) => bar(12 + i * 23, 93 - tall, 14, tall, i % 3 === 1 ? CORAL : ICE, ` class="g" style="animation-delay:${((i % 3) * 0.05).toFixed(2)}s"`)).join('')
-
-const tiles = Array.from({ length: 12 }, (_, i) =>
-  bar(6 + (i % 4) * 23, 6 + Math.floor(i / 4) * 18, 19, 14, i % 5 === 0 ? '#fff' : i % 3 === 0 ? CORAL : ICE, ` class="q" style="animation-delay:-${((i * 7) % 12) / 10}s"`),
-).join('')
-
-const pings = bar(6, 10, 30, 16, CORAL, ' class="p"') + bar(6, 32, 30, 12, PALE) + bar(6, 50, 30, 12, PALE, ' opacity=".6"')
-
-/** 主機櫃的燈：每層三顆，快慢不一。 */
-const lights = Array.from({ length: 18 }, (_, i) =>
-  `<circle cx="${14 + (i % 3) * 11}" cy="${13 + Math.floor(i / 3) * 23.3}" r="2.6" fill="${[MINT, CORAL, ICE][(i * 5) % 3] ?? MINT}" class="l" style="animation-delay:-${((i * 7) % 10) / 10}s"/>`,
-).join('')
-
-const said = (text: string, size: number, fill: string, y: number): string =>
-  `<text x="100" y="${y}" font-family="'Microsoft JhengHei UI','PingFang TC',sans-serif" font-size="${size}" font-weight="700" text-anchor="middle" fill="${fill}">${text}</text>`
-
-const TICK = `<path d="M71 53l20 19 38-42" fill="none" stroke="${MINT}" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>`
-
-/** 每種情況，各面螢幕上顯示什麼。上面有字，字跟著語言換，所以每次重新組。 */
-const shownOn = (): Readonly<Record<Scene, Partial<Record<Glass, string>>>> => ({
-  busy: { wide_left: `<g class="t">${code(10, 10.1, 160, 2)}</g>`, wide_right: chart, tablet: tiles, phone: pings, rack: lights },
-  wait: {
-    wide_left: `<g class="r"><circle cx="100" cy="50" r="33" fill="#ff4b45"/><path d="M100 32v22" stroke="#fff" stroke-width="9" stroke-linecap="round"/><circle cx="100" cy="68" r="5" fill="#fff"/></g>`,
-    wide_right: said(say('等你回覆', 'Your turn'), 36, '#fff', 63),
-    tablet: `<g opacity=".5">${tiles}</g>`,
-    phone: `<g class="r">${bar(6, 12, 30, 18, '#ff4b45')}</g>`,
-    rack: lights,
-  },
-  cheer: { wide_left: TICK, wide_right: said(say('完成', 'Done'), 42, MINT, 65), phone: bar(6, 12, 30, 14, MINT), rack: lights },
-  calm: {
-    wide_left: `<g opacity=".55">${code(8, 11.2, 160, 1)}</g>`,
-    wide_right: `<g opacity=".55">${chart}</g>`,
-    phone: bar(6, 12, 30, 12, PALE, ' opacity=".4"'),
-    rack: `<g opacity=".6">${lights}</g>`,
-  },
-  nap: { rack: `<circle cx="14" cy="13" r="2.6" fill="${MINT}" opacity=".7"/>` },
-})
+/** 每面螢幕的平面大小；內容照這個畫，再用矩陣貼到 3D 的螢幕上。跟 art/pack.cjs 的 GLASS 一致。 */
+const GLASS: Readonly<Record<Glass, readonly [number, number]>> = { left: [200, 124], right: [200, 124], scope: [80, 80] }
 
 /**
- * 瘋狂打字一圈的時間表，單位是第幾格；跟 art/render.py 的 YAW 一致。
- * 主角在用哪一台，那邊的螢幕才會動、鍵盤才會冒出敲擊的線。
+ * 操控一圈的時間表，單位是第幾格；跟 art/saucer/film.py 的 YAW、PUSH、IGNITE 一致，改一邊要跟著改另一邊。
+ * 他操作哪裡，飛碟就怎麼反應：推油門時加速、往左傾，調右邊的導航時往右傾。
+ * left、right 是面向那一邊的時候，push 是油門推到底的時候，後面五個是每隻手按到按鍵的時候。
  */
-const TURNS = { front: [0, 7], left: [12, 20], right: [25, 33] } as const
+const TURNS = { left: [18, 27], push: [22, 25], right: [35, 42], a1: [0, 6], a2: [10], a3: [6], a4: [36, 42], a5: [39] } as const
 const LAP = busy.ms.length
 const share = (at: number): string => `${((at / LAP) * 100).toFixed(1)}%`
 
-/** 每三格敲一下：敲到的那一格半亮，然後暗掉。 */
-const flicker = (name: string, [from, to]: readonly [number, number]): string =>
-  `@keyframes ${name}{0%{opacity:0}${Array.from({ length: to - from }, (_, i) => `${share(from + i)}{opacity:${i % 3 === 0 ? 1 : i % 3 === 1 ? 0.6 : 0}}`).join('')}${share(to)},100%{opacity:0}}`
+const line = (d: string, stroke = MINT, more = ''): string => `<path d="${d}" fill="none" stroke="${stroke}"${more}/>`
+const dot = (x: number, y: number, r: number, fill = MINT, more = ''): string => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}"${more}/>`
+const orbit = (rx: number, ry: number, turn: number): string => `<ellipse cx="100" cy="62" rx="${rx}" ry="${ry}" transform="rotate(${turn} 100 62)" fill="none" stroke="${MINT}" opacity=".55"/>`
+
+/** 左邊的星圖：三條軌道，一顆星，自己的位置沿著航線往前。 */
+const chart = `${orbit(78, 30, -18)}${orbit(54, 40, 24)}${orbit(30, 14, -10)}${dot(100, 62, 5, CREAM)}${dot(38, 78, 3)}${dot(150, 34, 3.5, CREAM)}${dot(131, 92, 2.5)}${line('M26 104Q78 96 100 62T172 22', CREAM, ' stroke-width="2.4" stroke-dasharray="5 5" class="c"')}<path class="v" d="M0-8l6 14-6-3.5-6 3.5z" fill="${CREAM}"/>`
+
+/** 右邊的姿態儀：地平線跟著飛碟傾斜，旁邊是推力。 */
+const attitude = `<g><circle cx="74" cy="62" r="47" fill="#0a2420" stroke="${MINT}" stroke-width="2"/><g class="t" style="transform-origin:74px 62px">${line('M30 62h88', CREAM, ' stroke-width="2.6"')}${line('M54 44h40M60 26h28M54 80h40M60 98h28', MINT, ' stroke-width="1.6" opacity=".7"')}</g>${line('M52 62h12l10 9 10-9h12', CREAM, ' stroke-width="3.4" stroke-linejoin="round"')}</g>${[0, 1, 2].map(i => `<rect x="${140 + i * 18}" y="16" width="11" height="92" rx="4" fill="#123730"/><rect class="g" style="animation-delay:${i * 50}ms" x="${140 + i * 18}" y="${[44, 36, 52][i]}" width="11" height="${[64, 72, 56][i]}" rx="4" fill="${i === 1 ? CREAM : MINT}"/>`).join('')}`
+
+/** 小雷達：掃描線一直轉。 */
+const radar = `<g fill="none" stroke="${MINT}" stroke-width="1.4"><circle cx="40" cy="40" r="35" opacity=".8"/><circle cx="40" cy="40" r="21" opacity=".5"/><path d="M40 4v72M4 40h72" opacity=".4"/></g><path class="o" style="transform-origin:40px 40px" d="M40 40V5a35 35 0 0 1 30 17z" fill="${MINT}" opacity=".5"/>${dot(56, 25, 3.5, CREAM, ' class="q"')}${dot(24, 52, 2.8, CREAM, ' class="q" style="animation-delay:-.4s"')}`
+
+/** 螢幕上的大字。面板窄的時候螢幕只有二十幾個像素寬，所以分成兩行、字盡量大。 */
+const said = (rows: readonly string[], size: number, fill: string): string =>
+  `<g font-family="'Microsoft JhengHei UI','PingFang TC',sans-serif" font-size="${size}" font-weight="700" text-anchor="middle" fill="${fill}">${rows.map((row, i) => `<text x="100" y="${Math.round(62 + size * (0.36 + (i - (rows.length - 1) / 2) * 1.04))}">${row}</text>`).join('')}</g>`
+
+/** 每種情況，各面螢幕上顯示什麼。上面有字，字跟著語言換，所以每次重新組。 */
+const shownOn = (): Readonly<Record<Scene, Partial<Record<Glass, string>>>> => ({
+  busy: { left: chart, right: attitude, scope: radar },
+  wait: {
+    left: said(say(['等你', '回覆'], ['Your', 'turn']), 52, '#fff'),
+    right: `<g class="r"><circle cx="100" cy="62" r="46" fill="${RED}"/><path d="M100 36v29" stroke="#fff" stroke-width="12" stroke-linecap="round"/><circle cx="100" cy="86" r="7.5" fill="#fff"/></g>`,
+    scope: radar,
+  },
+  cheer: { left: said([say('完成', 'Done')], 76, MINT), right: line('M58 64l30 28 54-60', MINT, ' stroke-width="17" stroke-linecap="round" stroke-linejoin="round"'), scope: radar },
+  calm: { left: `<g opacity=".7">${chart}</g>`, right: `<g opacity=".7">${attitude}</g>`, scope: `<g opacity=".7">${radar}</g>` },
+  nap: { left: dot(100, 62, 5, MINT, ' opacity=".5"') },
+})
+
+/** 飛碟的反應。推油門（往前）和按點火都會加速，星星拉成線。 */
+const { left, push, right, a3: [ignited] } = TURNS
+const leaning = (name: string, turn: number): string =>
+  `@keyframes ${name}{0%,${share(left[0] - 5)}{transform:rotate(0)}${share(left[0] + 2)},${share(left[1])}{transform:rotate(${turn}deg)}${share(right[0] + 1)},${share(right[1])}{transform:rotate(${-turn}deg)}100%{transform:rotate(0)}}`
 
 const ACTS = [
-  // 左邊的程式碼：轉過去打的時候才往上捲，剛好捲完一整頁，接回開頭看不出來。
-  `@keyframes t{0%,${share(TURNS.left[0])}{transform:translateY(0)}${share(TURNS.left[1])},100%{transform:translateY(-101px)}}`,
-  // 右邊的長條圖：打的時候才跳。
-  `@keyframes g{0%,${share(25)}{transform:scaleY(1)}${share(27)}{transform:scaleY(.4)}${share(29)}{transform:scaleY(.9)}${share(31)}{transform:scaleY(.5)}${share(33)},100%{transform:scaleY(1)}}`,
-  // 手機：第 3 格右手點下去的時候亮一下。
-  `@keyframes p{0%,${share(2.8)}{opacity:.45}${share(3)}{opacity:1;transform:scale(1.25)}${share(8)},100%{opacity:.45}}`,
-  flicker('a', TURNS.front),
-  flicker('b', TURNS.left),
-  flicker('c', TURNS.right),
+  // 整個窗外傾斜；姿態儀上的地平線跟著反方向歪。
+  leaning('b', 3.5),
+  leaning('t', -13),
+  // 加速：點火時衝一下，推油門時衝到底。慢慢飛的星星同時淡掉。
+  ...(['w', 'j'] as const).map(name => {
+    const at = (speed: number) => `{opacity:${name === 'w' ? speed : Number((1 - speed * 0.85).toFixed(2))}}`
+
+    return `@keyframes ${name}{0%,${share(ignited - 1)}${at(0)}${share(ignited + 0.5)}${at(0.8)}${share(left[0] - 5)},${share(left[0] + 1)}${at(0)}${share(push[0])},${share(push[1])}${at(1)}${share(push[1] + 6)},100%${at(0)}}`
+  }),
+  `@keyframes g{0%,${share(left[0])}{transform:scaleY(.6)}${share(push[0])},${share(push[1])}{transform:scaleY(1.15)}${share(push[1] + 6)},100%{transform:scaleY(.6)}}`,
 ].join('')
 
-/** 手敲下去的地方，冒出三條短短的線：正面、左邊、右邊。 */
-const TAPS = ([[300, 193, 'a'], [189, 158, 'b'], [411, 158, 'c']] as const)
-  .map(([x, y, name]) => `<path class="k ${name}" d="M${x - 15} ${y - 5}l-6-6M${x} ${y - 10}v-9M${x + 15} ${y - 5}l6-6"/>`)
-  .join('')
+/** 按下去的地方亮一下。 */
+const flashes = (): { art: string; css: string } => {
+  const names = ['a1', 'a2', 'a3', 'a4', 'a5'] as const
+  // 每次按下去的前一格都要寫成全暗，不然瀏覽器會從上一次一路慢慢亮上來。
+  const seen = (name: (typeof names)[number]) =>
+    `@keyframes ${name}{0%{opacity:0}${TURNS[name].map(at => `${share(Math.max(0, at - 1))}{opacity:0}${share(at + 0.1)}{opacity:1}${share(at + 1.5)}{opacity:.35}${share(at + 2.5)}{opacity:0}`).join('')}100%{opacity:0}}`
+  const { front, ignite, right: far } = presses
+  const at = ([x, y]: readonly number[], name: string, size: number) => `<ellipse class="k ${name}" cx="${x}" cy="${y}" rx="${size}" ry="${(size * 0.55).toFixed(1)}" fill="url(#s)"/>`
 
-/** 晚上螢幕的光打在牆上和地上。 */
-const GLOW =
-  '<radialGradient id="n"><stop stop-color="#7fb0e6" stop-opacity=".34"/><stop offset="1" stop-color="#7fb0e6" stop-opacity="0"/></radialGradient><ellipse cx="140" cy="80" rx="150" ry="95" fill="url(#n)"/><ellipse cx="460" cy="80" rx="150" ry="95" fill="url(#n)"/>'
+  return {
+    art: `<radialGradient id="s"><stop stop-color="#fff3d6"/><stop offset=".45" stop-color="#ffb765" stop-opacity=".75"/><stop offset="1" stop-color="#ff9a3d" stop-opacity="0"/></radialGradient>${at(front[0], 'a1', 20)}${at(front[1], 'a2', 20)}${at(ignite[0], 'a3', 30)}${at(far[0], 'a4', 20)}${at(far[1], 'a5', 20)}`,
+    css: names.map(seen).join(''),
+  }
+}
 
-/** 首頁最上面的畫面。由後到前：牆和地板、家具和裝置、螢幕內容、主角。 */
-export const office = (scene: Scene, phase: Phase): string => {
-  const { width, height, ms, still, loops, image, columns = ms.length, body }: Strip = STRIPS[scene]
-  const cells = body === undefined ? ms.length : Math.max(...body) + 1
-  const room = ROOM[phase]
-  const total = ms.reduce((n, one) => n + one, 0)
-  const frame = (i: number) => `translate(${-(i % columns) * width}px,${-Math.floor(i / columns) * height}px)`
-  const under = (i: number) => ((body?.[i] ?? -1) < 0 ? 'translate(0,999px)' : frame(body?.[i] ?? 0))
-  const css = [
-    scene === 'nap' ? '' : `.f{animation:f ${total}ms step-end ${loops === 0 ? 'infinite' : loops}}${body === undefined ? '' : `.m{animation:m ${total}ms step-end infinite}`}`,
-    scene === 'busy'
-      ? `${['t', 'g', 'p', 'a', 'b', 'c'].map(name => `.${name}{animation:${name} ${total}ms ${/[abc]/.test(name) ? 'step-end' : 'linear'} infinite}`).join('')}.q{animation:q .66s step-end infinite}`
-      : '',
-    scene === 'nap' ? '' : '.l{animation:q .9s step-end infinite}',
-    scene === 'wait' || scene === 'calm' ? '.r{animation:q 1.2s ease-in-out infinite}' : '',
-  ].join('')
+/** 首頁最上面的畫面，疊成兩層才放得下高解析度的圖（一張有字數上限）。後面這層由後到前：窗外、螢幕內容、駕駛艙。 */
+export const cockpit = (scene: Scene): string => {
+  const total = busy.ms.reduce((n, one) => n + one, 0)
+  const isBusy = scene === 'busy'
   const glass = (Object.keys(GLASS) as Glass[]).map(name => {
     const [w, h] = GLASS[name]
 
-    return `<svg x="0" y="0" width="600" height="250" overflow="visible"><g transform="matrix(${screens[name].join(',')})"><svg width="${w}" height="${h}">${shownOn()[scene][name] ?? ''}</svg></g></svg>`
+    // 底色畫得比螢幕大一圈；多的會被駕駛艙那張圖蓋住，邊緣才不會漏出縫。
+    return `<g transform="matrix(${screens[name].join(',')})"><rect x="-14" y="-14" width="${w + 28}" height="${h + 28}" fill="${scene === 'nap' ? '#05100e' : 'url(#k)'}"/>${shownOn()[scene][name] ?? ''}</g>`
   })
+  const css = [
+    isBusy ? `${['b', 'w', 'j', 't', 'g'].map(name => `.${name}{animation:${name} ${total}ms ease-in-out infinite}`).join('')}.v{animation:v ${total}ms linear infinite}` : '',
+    scene === 'nap' ? '' : '.o{animation:o 2.4s linear infinite}.c{animation:c .8s linear infinite}',
+    '.q{animation:q 1.2s ease-in-out infinite}.r{animation:q 1.2s ease-in-out infinite}',
+  ].join('')
 
   return [
     open(600, 250),
-    `<style>.f{transform:${frame(still)}}${body === undefined ? '' : `.m{transform:${under(still)}}${steps('m', ms, under)}`}.g{transform-box:fill-box;transform-origin:bottom}.k{opacity:0}${moving(css)}${steps('f', ms, frame)}`,
-    `${scene === 'busy' ? ACTS : ''}@keyframes q{50%{opacity:.25}}</style>`,
-    `<defs><linearGradient id="k" x2="0" y2="1"><stop stop-color="${room.wall}"/><stop offset="1" stop-color="${room.low}"/></linearGradient><linearGradient id="j" x2="0" y2="1"><stop stop-color="${room.floor}"/><stop offset="1" stop-color="${room.near}"/></linearGradient><clipPath id="p"><rect width="600" height="250" rx="22"/></clipPath></defs>`,
-    `<g clip-path="url(#p)"><rect width="600" height="${HORIZON}" fill="url(#k)"/><rect y="${HORIZON}" width="600" height="${250 - HORIZON}" fill="url(#j)"/><rect y="${HORIZON - 5}" width="600" height="5" fill="#fff" opacity="${phase === 'night' ? 0.07 : 0.55}"/>`,
-    `<image width="600" height="250" preserveAspectRatio="none" ${photo(shade)}/><image width="600" height="250" ${photo(set)}/>`,
-    room.shade === '' ? '' : `<rect width="600" height="250" ${room.shade}/>`,
-    phase === 'night' && scene !== 'nap' ? GLOW : '',
+    `<style>.b{transform-origin:300px 95px}.w{opacity:0}.g{transform-box:fill-box;transform-origin:bottom}.v{offset-path:path('M26 104Q78 96 100 62T172 22');offset-rotate:auto 90deg;offset-distance:45%}${moving(css)}`,
+    `${isBusy ? ACTS : ''}@keyframes v{0%{offset-distance:8%;opacity:0}12%,88%{opacity:1}100%{offset-distance:96%;opacity:0}}@keyframes c{to{stroke-dashoffset:-10}}@keyframes q{50%{opacity:.3}}@keyframes o{to{transform:rotate(360deg)}}</style>`,
+    `<defs><linearGradient id="k" x2="0" y2="1"><stop stop-color="#123b34"/><stop offset="1" stop-color="#071c19"/></linearGradient><clipPath id="p"><rect width="600" height="250" rx="22"/></clipPath></defs>`,
+    `<g clip-path="url(#p)"><rect width="600" height="250" fill="#04060d"/><g class="b">${space}${scene === 'nap' ? '' : `<g class="j">${stars('cruise')}</g>`}${isBusy ? `<g class="w">${stars('warp')}</g>` : ''}`,
+    `<image x="62" y="-22" width="200" height="133.3" ${photo(planet)}/><image x="431" y="17" width="26" height="26" ${photo(moon)}/></g>`,
     ...glass,
-    `<svg x="${CELL.x}" y="${CELL.y}" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><defs><image id="z" width="${width * columns}" height="${height * Math.ceil(cells / columns)}" ${photo(image)}/></defs>${body === undefined ? '' : '<use class="m" href="#z"/>'}<use class="f" href="#z"/></svg>`,
-    scene === 'busy' ? `<g stroke="${CORAL}" stroke-width="3" stroke-linecap="round" fill="none">${TAPS}</g>` : '',
+    `<image width="600" height="250" ${photo(set)}/>`,
+    // 睡著了就把整個駕駛艙調暗。
+    scene === 'nap' ? '<rect width="600" height="250" fill="#02040a" opacity=".5"/>' : '',
     '</g></svg>',
   ].join('')
 }
 
-/** 主角那一格放在畫面的哪裡；跟 art/render.py 的 Office.CELL 一致。 */
-const CELL = { x: 160, y: 0 }
+/** 前面這層：踢踢和他握著的油門，還有按下去的亮光。 */
+export const pilot = (scene: Scene): string => {
+  const { width, height, ms, still, loops, image, columns = ms.length, frame, body, bodies, arms }: Strip = STRIPS[scene]
+  const total = ms.reduce((n, one) => n + one, 0)
+  const isHeld = (i: number) => (body?.[i] ?? -1) >= 0
+  const at = (n: number, across: number) => `translate(${-(n % across) * width}px,${-Math.floor(n / across) * height}px)`
+  const away = 'translate(0,999px)'
+  // 三層：整個人（轉身時）、不動的身體、手。同一張圖裡切換，不會有一格對不上。
+  const whole = (i: number) => (isHeld(i) ? away : at(frame?.[i] ?? i, columns))
+  const under = (i: number) => (isHeld(i) ? at(body?.[i] ?? 0, 9) : away)
+  const over = (i: number) => (isHeld(i) ? at(frame?.[i] ?? 0, arms?.columns ?? 1) : away)
+  const layers = [['f', whole], ...(arms === undefined ? [] : ([['m', under], ['h', over]] as const))] as const
+  const reel = (name: string, count: number, across: number, data: string) => `<image class="${name}" width="${width * across}" height="${height * Math.ceil(count / across)}" ${photo(data)}/>`
+  const { art, css } = scene === 'busy' ? flashes() : { art: '', css: '' }
+  const play = [
+    ms.length === 1 ? '' : layers.map(([name]) => `.${name}{animation:${name} ${total}ms step-end ${loops === 0 ? 'infinite' : loops}}`).join(''),
+    scene === 'busy' ? [1, 2, 3, 4, 5].map(n => `.a${n}{animation:a${n} ${total}ms linear infinite}`).join('') : '',
+  ].join('')
+
+  return [
+    open(600, 250),
+    `<style>${layers.map(([name, where]) => `.${name}{transform:${where(still)}}${steps(name, ms, where)}`).join('')}.k{opacity:0}${moving(play)}${css}</style>`,
+    '<clipPath id="p"><rect width="600" height="250" rx="22"/></clipPath><g clip-path="url(#p)">',
+    art,
+    `<svg x="${CELL.x}" y="${CELL.y}" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`,
+    reel('f', frame === undefined ? ms.length : frame.filter((_, i) => !isHeld(i)).length, columns, image),
+    bodies === undefined ? '' : reel('m', 3, 3, bodies),
+    arms === undefined ? '' : reel('h', arms.count, arms.columns, arms.image),
+    '</svg>',
+    '</g></svg>',
+  ].join('')
+}
 
 // ---- 額度錶 ----
 

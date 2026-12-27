@@ -1,8 +1,7 @@
 # 把模型拍成一格一格。用法：
-#   blender -b -P render.py -- <輸出資料夾> look:mood        先看幾張（或 look:desk）
-#   blender -b -P render.py -- <輸出資料夾> mood:idle ...    拍指定的片段（見 MOODS、OFFICE）
-#   blender -b -P render.py -- <輸出資料夾> set              拍沒有人的工作台當背景
-#   blender -b -P render.py -- <輸出資料夾> save            存成 tappy-tokens.blend
+#   blender -b -P render.py -- <輸出資料夾> look             先看每種狀態各一張
+#   blender -b -P render.py -- <輸出資料夾> mood:idle ...    拍指定的片段（見 MOODS），coffee 是大冰美
+# 首頁的飛碟駕駛艙是另一支：saucer/film.py。
 import json
 import math
 import os
@@ -51,11 +50,9 @@ def setup(width, height, samples=110):
     s.view_settings.exposure = 0.0
 
 
-def camera(at, aim, lens=70, ortho=None):
+def camera(at, aim, lens=70):
     data = bpy.data.cameras.new("鏡頭")
     data.lens = lens
-    if ortho:
-        data.type, data.ortho_scale = "ORTHO", ortho
     obj = m.link(bpy.data.objects.new("鏡頭", data), None, at)
     obj.rotation_euler = (Vector(aim) - Vector(at)).to_track_quat("-Z", "Y").to_euler()
     bpy.context.scene.camera = obj
@@ -161,7 +158,7 @@ class Stage:
         """桌上三台裝置輪流打。"""
         f = round(t * BUSY)
         if self.desk is None:
-            self.desk = m.Desk(False)
+            self.desk = m.Desk()
         m.show(self.desk.root, True)
         bpy.context.scene.camera = self.near
         frantic(self.bot, f, getattr(self, "slide", 0.0))
@@ -220,7 +217,7 @@ class Stage:
 # ---------- 多台裝置間瘋狂打字 ----------
 
 # 每一格身體朝哪裡（度），一格 0.04 秒。正面打一陣，甩到左邊的筆電，再甩到右邊，最後回來。
-# 轉身前先往反方向蓄力，轉到了多轉一點再回正，看得出重量。hooks/scenery.ts 的 TURNS 要跟著改。
+# 轉身前先往反方向蓄力，轉到了多轉一點再回正，看得出重量。
 YAW = [0, 0, 0, 0, 0, 0, 0, 6, -10, -40, -65, -74, -70, -68, -68, -68, -68, -68, -68, -73, -57, -17, 30, 62, 75, 70, 68, 68, 68, 68, 68, 68, 72, 52, 20, -4]
 BUSY = len(YAW)
 # 敲一下幾格；兩隻手差半拍，所以每三格敲一下。
@@ -245,11 +242,11 @@ def tapping(f, side):
 
 
 def is_steady(f):
-    """身體和頭都不動、只有手在敲的格子；打包時身體只存一張，畫質才夠。"""
+    """身體和頭都不動、只有手在敲的格子。"""
     return abs(swing(f)) < 3 and YAW[f] == YAW[(f + 1) % BUSY]
 
 
-def frantic(bot, f, slide=0.0, arms=True):
+def frantic(bot, f, slide=0.0):
     """面向哪台就打哪台：身體整個轉過去，頭先到、手慢半拍；沒在轉的時候兩隻手輪流敲。"""
     f %= BUSY
     yaw, speed = YAW[f], 0 if is_steady(f) else swing(f)
@@ -272,103 +269,12 @@ def frantic(bot, f, slide=0.0, arms=True):
     bot.root.rotation_euler = (0, 0, math.radians(yaw + slide * speed))
     bot.pose(
         head=(-0.06, 0.0012 * speed, ahead + glance), lean=(-0.0016 * speed, -0.13), look=(0, -0.03),
-        lid=0.88 - 0.74 * clamp((abs(speed) - 16) / 16), hands=hands, elbows=((-0.2, 0.08, 0.04), (0.2, 0.08, 0.04)), tall=0.989 - 0.012 * tuck, arms=arms,
+        lid=0.88 - 0.74 * clamp((abs(speed) - 16) / 16), hands=hands, elbows=((-0.2, 0.08, 0.04), (0.2, 0.08, 0.04)), tall=0.989 - 0.012 * tuck,
     )
 
 
 # 右手點手機：離開鍵盤多遠（1 是到手機上方）、抬多高。
 PHONE = {1: (0.45, 0.26), 2: (0.95, 0.2), 3: (1.0, 0.01), 4: (0.95, 0.18), 5: (0.45, 0.24)}
-
-
-class Office:
-    """首頁的大場景。背景、螢幕上的內容、珊瑚小子分三層，疊起來就是完整的畫面。"""
-
-    WIDE, HIGH, SPAN = 600, 250, 7.3
-    # 珊瑚小子活動的範圍（畫面上的點）。
-    CELL = (160, 0, 440, 214)
-
-    def __init__(self, is_empty=False):
-        m.fresh()
-        setup(self.WIDE * 2, self.HIGH * 2)
-        m.studio()
-        self.floor = m.ground()
-        self.desk = m.Desk(True)
-        tilt, aim = math.radians(27), Vector((0, 0, 1.46))
-        self.camera = camera(aim + Vector((0, -14 * math.cos(tilt), 14 * math.sin(tilt))), aim, ortho=self.SPAN)
-        if is_empty:
-            return
-        self.bot, s = m.Pal(), bpy.context.scene
-        a, b, c, d = self.CELL
-        s.render.use_border = s.render.use_crop_to_border = True
-        s.render.border_min_x, s.render.border_max_x = a / self.WIDE, c / self.WIDE
-        s.render.border_min_y, s.render.border_max_y = 1 - d / self.HIGH, 1 - b / self.HIGH
-        self.empty = None
-
-    def take(self, path):
-        """去背拍他，影子用「有他」和「沒他」兩張相減得出來。"""
-        def shot(name, is_there, is_cut):
-            m.show(self.bot.root, is_there)
-            for one in (*self.desk.root.children_recursive, self.floor):
-                one.is_holdout = is_cut
-            shoot(f"{path}.{name}.png")
-            image = bpy.data.images.load(f"{path}.{name}.png")
-            pixels = np.array(image.pixels[:], dtype=np.float32).reshape(image.size[1], image.size[0], 4)
-            bpy.data.images.remove(image)
-            os.remove(f"{path}.{name}.png")
-            return pixels
-
-        if self.empty is None:
-            self.empty = shot("empty", False, False)
-        full, cut = shot("full", True, False), shot("cut", True, True)
-        # 地板是透明的，所以兩張都先墊白底再比亮度。
-        bright = lambda shot: shot[..., :3].mean(2) * shot[..., 3] + 1 - shot[..., 3]
-        shade = np.clip((1 - bright(full) / np.maximum(0.02, bright(self.empty)) - 0.03) * 1.1, 0, 0.7)
-        # 黑色的螢幕上不會有影子，那是反光；左右兩邊慢慢淡掉，才不會看到切線。
-        shade *= bright(self.empty) > 0.3
-        side = np.linspace(0, 1, shade.shape[1])
-        shade *= np.clip(np.minimum(side, 1 - side) * 9, 0, 1)
-        alpha = cut[..., 3]
-        out = np.empty_like(cut)
-        out[..., 3] = alpha + shade * (1 - alpha)
-        out[..., :3] = cut[..., :3] * (alpha / np.maximum(1e-4, out[..., 3]))[..., None]
-        image = bpy.data.images.new("合成", out.shape[1], out.shape[0], alpha=True)
-        image.pixels = out.ravel()
-        image.filepath_raw, image.file_format = path, "PNG"
-        image.save()
-        bpy.data.images.remove(image)
-
-    def corners(self):
-        from bpy_extras.object_utils import world_to_camera_view as project
-
-        return {name: [[v.x * self.WIDE, (1 - v.y) * self.HIGH] for v in (project(bpy.context.scene, self.camera, p) for p in spots)] for name, spots in self.desk.screens.items()}
-
-    def play(self, kind, t):
-        self.bot.root.rotation_euler = (0, 0, 0)
-        getattr(self, kind)(t)
-
-    KEYS = ((-0.24, -1.08, m.Desk.TOUCH), (0.24, -1.08, m.Desk.TOUCH))
-    BENT = ((-0.2, 0.1, 0.02), (0.2, 0.1, 0.02))
-
-    def busy(self, t):
-        frantic(self.bot, round(t * BUSY), getattr(self, "slide", 0.0))
-
-    def body(self, t):
-        """打字時的身體，沒有手：正面、左邊、右邊各一張。"""
-        frantic(self.bot, STEADY[round(t * 3)], arms=False)
-
-    def wait(self, t):
-        self.bot.pose(head=(-0.16, 0.07 * wave(t), 0.05), lean=(0, -0.08), eyes="big", hands=(self.KEYS[0], (1.42 + 0.14 * wave(t, 2), -0.5, 1.98)), elbows=(self.BENT[0], (0.36, 0, -0.3)))
-
-    def calm(self, t):
-        tilt = math.sin(t * math.pi)
-        self.bot.pose(head=(-0.13, tilt * 0.05, tilt * 0.1), lean=(0, -0.08), look=(tilt * 0.03, 0), lid=shut(t) if t else 1, hands=self.KEYS, elbows=self.BENT)
-
-    def nap(self, _):
-        self.bot.pose(head=(0.2, 0.2, 0), lean=(0.08, -0.4), eyes="shut", tall=0.9, hands=self.KEYS, elbows=self.BENT)
-
-    def cheer(self, t):
-        up = math.sin(t * math.pi)
-        self.bot.pose(head=(-0.16, wave(t) * 0.05, 0), eyes="happy", tall=0.94 + 0.03 * up, hands=[(k * 1.36, -0.45, 1.6 + 0.34 * up) for k in (-1, 1)], elbows=((-0.3, 0, -0.25), (0.3, 0, -0.25)))
 
 
 # ---------- 拍片 ----------
@@ -377,49 +283,15 @@ EVEN = lambda n: [i / n for i in range(n)]
 # 第一格停很久，後面是一次眨眼。
 BLINK = EVEN(14)
 MOODS = {"idle": BLINK, "tired": EVEN(16), "think": EVEN(28), "type": EVEN(BUSY), "read": EVEN(28), "team": EVEN(24), "wait": EVEN(24), "done": EVEN(20), "oops": EVEN(24), "sleep": [0]}
-# 正面、左邊、右邊各挑一格，拍沒有手的身體。
-STEADY = [0, 14, 28]
-OFFICE = {"busy": EVEN(BUSY), "body": EVEN(3), "wait": EVEN(16), "calm": BLINK, "nap": [0], "cheer": EVEN(16)}
 
 
 def film(out, job, stage={}):
-    # 「desk:busy@8,10」只重拍第 8、10 格。
+    # 「mood:type@8,10」只重拍第 8、10 格。
     job, _, some = job.partition("@")
     what, _, kind = job.partition(":")
     only = {int(i) for i in some.split(",")} if some else None
-    if what in ("mood", "desk"):
-        if stage.get("what") != what:
-            stage.update(what=what, set=Stage() if what == "mood" else Office())
-        spots = []
-        for i, t in enumerate((MOODS if what == "mood" else OFFICE)[kind]):
-            if only and i not in only:
-                continue
-            one, path = stage["set"], f"{out}/{what}-{kind}-{i:02}.png"
-            shot = shoot if what == "mood" else one.take
-            one.slide = 0.0
-            if kind in ("busy", "type") and abs(swing(i)) > BLUR:
-                def play(slide):
-                    one.slide = slide
-                    one.play(kind, t)
-
-                smear(path, play, shot)
-                one.slide = 0.0
-            one.play(kind, t)
-            if not (kind in ("busy", "type") and abs(swing(i)) > BLUR):
-                shot(path)
-            if what == "mood":
-                spots.append(stage["set"].meter())
-        if spots and not only:
-            with open(f"{out}/mood-{kind}.json", "w") as file:
-                json.dump(spots, file)
-        return
-    stage.clear()
-    if what == "set":
-        office = Office(True)
-        shoot(f"{out}/set.png")
-        with open(f"{out}/set.json", "w") as file:
-            json.dump(office.corners(), file)
-    elif what == "coffee":
+    if what == "coffee":
+        stage.clear()
         m.fresh()
         setup(288, 400, 64)
         m.studio()
@@ -428,35 +300,47 @@ def film(out, job, stage={}):
         for i in range(11):
             cup.fill(i / 10)
             shoot(f"{out}/coffee-{i:02}.png")
+        return
+    if "set" not in stage:
+        stage["set"] = Stage()
+    one, spots = stage["set"], []
+    for i, t in enumerate(MOODS[kind]):
+        if only and i not in only:
+            continue
+        path = f"{out}/mood-{kind}-{i:02}.png"
+        is_fast = kind == "type" and abs(swing(i)) > BLUR
+        if is_fast:
+            def play(slide):
+                one.slide = slide
+                one.play(kind, t)
 
-
-def save(out):
-    """存成 .blend，想在 Blender 裡直接調就打開它。"""
-    office = Office(True)
-    setup(1500, 640, 128)
-    frantic(m.Pal(), 2)
-    bpy.ops.wm.save_as_mainfile(filepath=f"{out}/tappy-tokens.blend", compress=True)
-
-
-PEEK = {"mood": (("idle", 0), ("think", 0.2), ("type", 15 / BUSY), ("read", 0.2), ("team", 0.25), ("wait", 0.1), ("done", 0.5), ("oops", 0.2), ("tired", 0.5), ("sleep", 0)),
-        "desk": (("busy", 3 / BUSY), ("busy", 9 / BUSY), ("busy", 15 / BUSY), ("busy", 21 / BUSY), ("busy", 28 / BUSY), ("wait", 0.1), ("calm", 0), ("nap", 0), ("cheer", 0.5))}
-
-
-def look(out, what):
-    one = {"mood": Stage, "desk": Office}[what]()
-    for i, (kind, t) in enumerate(PEEK[what]):
+            smear(path, play, shoot)
+        one.slide = 0.0
         one.play(kind, t)
-        (shoot if what == "mood" else one.take)(f"{out}/{what[0]}{i:02}.png")
+        if not is_fast:
+            shoot(path)
+        spots.append(one.meter())
+    if spots and not only:
+        with open(f"{out}/mood-{kind}.json", "w") as file:
+            json.dump(spots, file)
+
+
+PEEK = (("idle", 0), ("think", 0.2), ("type", 15 / BUSY), ("read", 0.2), ("team", 0.25), ("wait", 0.1), ("done", 0.5), ("oops", 0.2), ("tired", 0.5), ("sleep", 0))
+
+
+def look(out):
+    one = Stage()
+    for i, (kind, t) in enumerate(PEEK):
+        one.play(kind, t)
+        shoot(f"{out}/m{i:02}.png")
 
 
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1 :]
     out = os.path.abspath(args[0])
     os.makedirs(out, exist_ok=True)
-    if args[1].startswith("look:"):
-        look(out, args[1][5:])
-    elif args[1] == "save":
-        save(out)
+    if args[1] == "look":
+        look(out)
     else:
         for job in args[1:]:
             film(out, job)

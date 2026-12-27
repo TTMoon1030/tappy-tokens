@@ -339,7 +339,7 @@ class Pal:
             fat.append(max(0.004, fat[20] * math.cos(a)))
         return path, fat
 
-    def pose(self, head=(0, 0, 0), lean=(0, 0), hands=None, elbows=(None, None), eyes="open", look=(0, 0), lid=1.0, turn=0.0, tall=1.0, feet=(0, 0), tone="#fffaf0", arms=True):
+    def pose(self, head=(0, 0, 0), lean=(0, 0), hands=None, elbows=(None, None), eyes="open", look=(0, 0), lid=1.0, turn=0.0, tall=1.0, feet=(0, 0), tone="#fffaf0"):
         for part in self.parts:
             for one in [*part.children_recursive, part]:
                 bpy.data.objects.remove(one)
@@ -360,8 +360,6 @@ class Pal:
             foot = blob((0.19, 0.26, 0.17), coral(), None, (0, 0, 0), p=2.4, n=40)
             add([v.co + Vector((k * 0.32, -0.09, 0.165 + feet[i])) for v in foot.data.vertices], [tuple(p.vertices) for p in foot.data.polygons])
             bpy.data.objects.remove(foot)
-            if not arms:
-                continue
             path, fat = self._arm(i, self.hands[i], elbows[i])
             # 手臂也融進身體，肩膀才不會有一圈接縫。
             arm = sleeve(path, fat, coral())
@@ -401,7 +399,7 @@ class Pal:
             self.parts.append(stroke(self.face, line, 0.036, beam, self.root, 0.012, "眼睛"))
 
 
-# ---------- 裝置：都放在桌上，螢幕上的內容由 hooks/scenery.ts 即時畫 ----------
+# ---------- 裝置：單人動畫裡的小桌子，只有擋板上的看板會顯示即時的用量 ----------
 
 
 def slab(size, mat, parent=None, at=(0, 0, 0), round_=0.03, name="板"):
@@ -436,7 +434,7 @@ def keys(parent, wide, deep, at, rows=4, cols=11, tint=0):
 
 
 class Desk:
-    """環繞他的弧形桌。每台裝置都放在「正對他」的方向，他轉身面對哪一台，就是在用哪一台。
+    """單人動畫裡的弧形桌（首頁的大場景在 saucer/）。每台裝置都放在「正對他」的方向，他轉身面對哪一台，就是在用哪一台。
 
     方向用角度說：0 度是鏡頭這一側，負的在畫面左邊、正的在右邊，180 度是他背後。
     """
@@ -448,7 +446,7 @@ class Desk:
     # 兩台筆電在左右幾度。
     SIDE = 68
 
-    def __init__(self, is_wide=True):
+    def __init__(self):
         self.root, self.screens = pivot(name="工作台"), {}
         white, dark, metal = paint("#f4f1ee", rough=0.45, coat=0.15), paint("#3a3d45", rough=0.45, coat=0.2), steel()
         coral_, soft = paint("#ff8a63", rough=0.42, coat=0.2), paint("#e6e0dc", rough=0.6)
@@ -459,23 +457,10 @@ class Desk:
         self.laptop("right", self.SIDE, coral_, 2)
         self.tablet("tablet", -34, dark, 0.27, 0.2)
         self.tablet("phone", 33, dark, 0.13, 0.22)
-        if not is_wide:
-            # 擋板上的小看板：顯示用量
-            slab((0.5, 0.03, 0.26), dark, self.root, (0, -self.OUTER + 0.03, 0.46), 0.028, "看板")
-            slab((0.45, 0.01, 0.21), screen_off(), self.root, (0, -self.OUTER - 0.004, 0.46), 0.009)
-            self.screens["board"] = [Vector((x, -self.OUTER - 0.02, z)) for x, z in ((-0.37, 0.62), (0.37, 0.62), (-0.37, 0.3))]
-            return
-        self.monitor("wide_left", -133, 2.75, 1.27, 1.06, 0.57, dark)
-        self.monitor("wide_right", 133, 2.75, 1.27, 1.06, 0.57, dark)
-        self.rack((-3.06, 0.7))
-        self.plant((3.12, 0.8))
-        cup = IcedAmericano()
-        cup.fill(0.7)
-        cup.cup.parent, cup.cup.location, cup.cup.scale = self.root, (*self.spot(103, 1.3), self.TOP), (0.18,) * 3
-        book = pivot(self.root, (*self.spot(-103, 1.3), self.TOP), "筆記本")
-        book.rotation_euler = (0, 0, math.radians(-14))
-        slab((0.17, 0.23, 0.024), paint("#ff6a3d", rough=0.7), book, (0, 0, 0.024), 0.01)
-        slab((0.16, 0.22, 0.02), white, book, (0.005, 0.005, 0.068), 0.008)
+        # 擋板上的小看板：顯示用量
+        slab((0.5, 0.03, 0.26), dark, self.root, (0, -self.OUTER + 0.03, 0.46), 0.028, "看板")
+        slab((0.45, 0.01, 0.21), screen_off(), self.root, (0, -self.OUTER - 0.004, 0.46), 0.009)
+        self.screens["board"] = [Vector((x, -self.OUTER - 0.02, z)) for x, z in ((-0.37, 0.62), (0.37, 0.62), (-0.37, 0.3))]
 
     @staticmethod
     def spot(angle, far):
@@ -505,11 +490,6 @@ class Desk:
         faces = grid(len(path), ring, True) + [tuple(range(ring))[::-1], tuple(range(len(verts) - ring, len(verts)))]
         return solid(verts, faces, mat, self.root, name=name)
 
-    def keep(self, name, one, x, z, y):
-        """記下螢幕的左上、右上、左下角（從他那一側看）。"""
-        bpy.context.view_layer.update()
-        self.screens[name] = [one.matrix_world @ Vector(v) for v in ((-x, y, z), (x, y, z), (-x, y, -z))]
-
     def keyboard(self, angle, mat):
         base = self.seat(angle, self.REACH, self.TOP, "鍵盤")
         slab((0.52, 0.22, 0.025), mat, base, (0, 0, 0.025), 0.02)
@@ -524,8 +504,7 @@ class Desk:
         lid.rotation_euler = (-0.3, 0, 0)
         slab((0.54, 0.02, 0.36), mat, lid, (0, 0, 0.36), 0.018)
         disc(0.055, 0.008, light_up("#fff1e6", 2.2), lid, (0, 0.021, 0.38), "Y", 0.3, "標誌")
-        glass_ = slab((0.5, 0.006, 0.32), screen_off(), lid, (0, -0.019, 0.365), 0.005)
-        self.keep(name, glass_, 0.48, 0.3, -0.007)
+        slab((0.5, 0.006, 0.32), screen_off(), lid, (0, -0.019, 0.365), 0.005)
 
     def tablet(self, name, angle, mat, wide=0.34, tall=0.24):
         """斜躺在小腳架上，朝著他的臉。"""
@@ -534,45 +513,7 @@ class Desk:
         body = pivot(base, (0, -tall * 0.8, 0.02))
         body.rotation_euler = (math.radians(-79), 0, 0)
         slab((wide, 0.018, tall), mat, body, (0, 0, tall), 0.016)
-        glass_ = slab((wide - 0.02, 0.004, tall - 0.02), screen_off(), body, (0, -0.017, tall), 0.0035)
-        self.keep(name, glass_, wide - 0.03, tall - 0.03, -0.005)
-
-    def monitor(self, name, angle, far, high, wide, tall, mat):
-        """落地架撐著的大螢幕，站在地上。"""
-        base = self.seat(angle, far, 0, name)
-        disc(0.4, 0.05, steel(), base, (0, 0.12, 0.025), "Z", 0.4)
-        tube([(0, 0.12, 0.04), (0, 0.12, high * 0.5), (0, 0.12, high)], 0.05, steel(), base)
-        slab((0.16, 0.05, 0.1), dark_metal(), base, (0, 0.07, high), 0.02)
-        head = pivot(base, (0, 0, high))
-        head.rotation_euler = (-0.06, 0, 0)
-        slab((wide, 0.04, tall), mat, head, (0, 0, 0), 0.035)
-        glass_ = slab((wide - 0.05, 0.006, tall - 0.05), screen_off(), head, (0, -0.038, 0), 0.005)
-        self.keep(name, glass_, wide - 0.07, tall - 0.07, -0.007)
-
-
-    def rack(self, at):
-        """主機櫃：一直在閃燈。"""
-        base = pivot(self.root, (*at, 0), "主機櫃")
-        base.rotation_euler = (0, 0, math.radians(24))
-        slab((0.42, 0.36, 0.86), paint("#2f323a", rough=0.45, coat=0.2), base, (0, 0, 0.9), 0.05)
-        for i in range(6):
-            slab((0.35, 0.012, 0.1), paint("#1b1d23", rough=0.4), base, (0, -0.362, 1.55 - i * 0.24), 0.01)
-        self.keep("rack", slab((0.34, 0.002, 0.72), paint("#1b1d23", rough=0.4, alpha=0), base, (0, -0.375, 0.95), 0.001), 0.33, 0.7, 0)
-
-    def plant(self, at):
-        base = pivot(self.root, (*at, 0), "植物")
-        blob((0.3, 0.3, 0.3), paint("#f4f1ee", rough=0.6), base, (0, 0, 0.3), p=2.8)
-        disc(0.25, 0.04, paint("#4a3a33", rough=0.9), base, (0, 0, 0.58), "Z", 0.3)
-        leaf = paint("#7fa58c", rough=0.6, coat=0.15)
-        for i in range(9):
-            turn, lean, tall = i * 2.4, 0.22 + 0.07 * (i % 4), 0.62 + 0.13 * (i % 3)
-            one = pivot(base, (0.05 * math.cos(turn), 0.05 * math.sin(turn), 0.55))
-            one.rotation_euler = (lean, 0, turn)
-            blob((0.15, 0.025, tall / 2), leaf, one, (0, 0, tall / 2), p=2, n=32)
-
-
-def dark_metal():
-    return paint("#2b2e35", rough=0.4, metal=0.5)
+        slab((wide - 0.02, 0.004, tall - 0.02), screen_off(), body, (0, -0.017, tall), 0.0035)
 
 
 # ---------- 大冰美 ----------

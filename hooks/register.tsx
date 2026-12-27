@@ -21,6 +21,7 @@ import type { Week } from './pace'
 import { allowanceOf, learnFrom } from './plans'
 import { countHelper, dozeOff, feel, followSession, noteOf, readMood, settleMood } from './mood'
 import { drawBuddy, drawButton, drawPane } from './pane'
+import { checkVersion, offerReload, readRenewal } from './renew'
 import { mentionLength, noteCompacted, readTidying, resetTidying, tidy } from './tidy'
 
 const PANE = 'tappy-tokens'
@@ -321,6 +322,7 @@ const tick = async ($: EngineInterface): Promise<void> => {
   await tellOthers($)
   await followLook($)
   await seatBuddy($)
+  inBackground(checkVersion($, homeFolder()))
 
   if (!(await isPaneOpen($))) {
     return
@@ -469,6 +471,7 @@ export const register: Register = on => {
         at: await $.clock.now(),
         mood: await readMood($),
         others: await readOthers($),
+        renewal: await readRenewal($),
         Svg: e.surface !== 'terminal' && 'Svg' in ui ? ui.Svg : undefined,
       },
       () => togglePane($),
@@ -496,6 +499,8 @@ export const register: Register = on => {
       tidy: () => inBackground(tidy($)),
       mood: await readMood($),
       others: await readOthers($),
+      renewal: await readRenewal($),
+      reload: () => inBackground(offerReload($)),
       choose: (choice: Choice) => choose($, choice),
       setRate: (text: string) => setRate($, text),
       setAllowance: (text: string) => setAllowance($, text),

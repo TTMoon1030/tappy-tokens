@@ -10,7 +10,7 @@ import type { Option, Scene, Ui } from './pane'
 import { picker } from './pane'
 import { PLANS, PLAN_IDS, correction, shareOn, weekFraction } from './plans'
 import { filmOf } from './robot'
-import { COLORS, CUP_DOLLARS, CUP_PRICE, coffeeCups, dayBars, fuelGauge, meterBar, office, phaseOf, sceneOf, stageDot } from './scenery'
+import { COLORS, CUP_DOLLARS, CUP_PRICE, cockpit, coffeeCups, dayBars, fuelGauge, meterBar, pilot, sceneOf, stageDot } from './scenery'
 import type { Slice } from './scenery'
 import { FULL, columnsFor, playOnce, roomFor, rowsFor } from './shapes'
 import { isLong } from './tidy'
@@ -136,7 +136,7 @@ const statusWords = ({ mood, now }: Scene): string => {
     idle:
       now.tasks.length === 0
         ? say('跟 Claude 說句話，踢踢就開工', 'Say something to Claude and Tappy starts working')
-        : say('在桌前待命，等你下一件事', 'At the desk, ready for the next task'),
+        : say('在駕駛艙待命，等你下一件事', 'In the cockpit, ready for the next task'),
     sleep: say('沒事做，先休息一下', 'Nothing to do, taking a break'),
     think: say(`正在想怎麼做${team}`, `Thinking${team}`),
     work: say(`正在${mood.note}${team}`, `${capital(stored(mood.note))}${team}`),
@@ -218,7 +218,7 @@ const whereNow = ({ now }: Scene): string | undefined => {
     : undefined
 }
 
-/** 最上面：在工作台忙的畫面，和這件事用了多少。 */
+/** 最上面：在飛碟裡忙的畫面，和這件事用了多少。 */
 const trip = (ui: Ui, scene: Scene) => {
   const { Box, Button, Text } = ui
   const { Svg, look, mood, now } = scene
@@ -236,7 +236,13 @@ const trip = (ui: Ui, scene: Scene) => {
           ui,
           scene,
           250 / 600,
-          <Svg source={office(sceneOf(mood.kind), phaseOf(scene.at))} alt={say('踢踢的工作台', 'Tappy’s desk')} />,
+          // 兩張疊在一起：駕駛艙在後，踢踢在前。
+          <Box flexDirection="column">
+            <Svg source={cockpit(sceneOf(mood.kind))} alt={say('飛碟駕駛艙', 'The cockpit of a flying saucer')} />
+            <Box position="absolute" top={0} left={0} right={0} flexDirection="column">
+              <Svg source={pilot(sceneOf(mood.kind))} alt={say('踢踢', 'Tappy')} />
+            </Box>
+          </Box>,
         )}
       <Box flexDirection="column" gap={0.25}>
         <Text size="heading" weight="semibold" {...(mood.kind === 'wait' && { color: COLORS.HOT })}>
@@ -456,6 +462,21 @@ const tidyButton = ({ Box, Button, Text }: Ui, scene: Scene) => (
   </Box>
 )
 
+/** 硬碟上的踢踢已經是新版，這個對話還在跑舊的。 */
+export const newVersion = (ui: Ui, { renewal, reload }: Scene) =>
+  renewal !== null &&
+  card(
+    ui,
+    <ui.Text weight="semibold">{say(`踢踢有新版 ${renewal}`, `Tappy ${renewal} is ready`)}</ui.Text>,
+    <ui.Text size="footnote">
+      {say(
+        `這個對話還在用 ${VERSION}。按一下會把指令填進輸入框，按 Enter 就換好，對話不會中斷。`,
+        `This chat still runs ${VERSION}. Press the button to put the command in the prompt box, then Enter. Your chat carries on.`,
+      )}
+    </ui.Text>,
+    <ui.Button key="renew" variant="primary" label={say('換成新版', 'Switch to the new version')} onPress={reload} />,
+  )
+
 /** 首頁：對話太長時，在兩件事中間提醒。 */
 const tooLong = (ui: Ui, scene: Scene) =>
   canTidy(scene) || scene.isTidying
@@ -576,6 +597,7 @@ const homeTab = (ui: Ui, scene: Scene) => {
     <Box flexDirection="column" gap="md">
       {trip(ui, scene)}
       {look.hasPlan === false && welcome(ui, scene)}
+      {newVersion(ui, scene)}
       {tooLong(ui, scene)}
       {crowd(ui, scene)}
       {fuel(ui, scene)}
@@ -1218,7 +1240,7 @@ const setupTab = (ui: Ui, scene: Scene) => {
         ),
       )}
       <Text size="caption" dimColor>
-        {say(`踢踢 ${VERSION}。更新後要開新對話才會換成新版。`, `Tappy ${VERSION}. After an update, start a new chat to get the new version.`)}
+        {say(`踢踢 ${VERSION}。更新後，開著的對話會提示換新版。`, `Tappy ${VERSION}. After an update, open chats offer the new version.`)}
       </Text>
     </Box>
   )

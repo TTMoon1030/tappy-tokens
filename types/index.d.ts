@@ -200,6 +200,8 @@ declare module 'claude-code' {
       importing: Shaped<Importing | null>
       /** 正在整理這個對話。 */
       tidying: Shaped<boolean>
+      /** 硬碟上等著換上的新版本。 */
+      renewal: Shaped<string | null>
       viewed: Shaped<Viewed | null>
       mood: Shaped<Mood>
       others: Shaped<LiveRow[]>

@@ -4,7 +4,7 @@
 
 **看得到 Claude Code 把 token 用在哪的小機器人**
 
-任務一跑，牠就在好幾台裝置間瘋狂打字。按牠一下，看這次用了多少 token、<br>換算多少錢、這週額度還剩多少。
+任務一跑，牠就在飛碟裡忙著操控面板。按牠一下，看這次用了多少 token、<br>換算多少錢、這週額度還剩多少。
 
 [![測試](https://github.com/TTMoon1030/tappy-tokens/actions/workflows/test.yml/badge.svg)](https://github.com/TTMoon1030/tappy-tokens/actions/workflows/test.yml)
 [![MIT 授權](https://img.shields.io/badge/license-MIT-ff7a52)](LICENSE)
@@ -12,7 +12,7 @@
 
 [安裝](#安裝) · [怎麼看](#怎麼看) · [隱私](#隱私) · [English](README.en.md)
 
-<img src="docs/images/demo.webp" width="960" alt="運行畫面：送出任務後，踢踢開始打字，token 和金額跟著增加；切到「這個對話」看每個階段；等你回覆時揮手；做完時歡呼">
+<img src="docs/images/demo.webp" width="960" alt="運行畫面：送出任務後，踢踢開始操控飛碟，token 和金額跟著增加；切到「這個對話」看每個階段；等你回覆時揮手；做完時歡呼">
 
 <sub>示範資料。踢踢和右邊的面板是用 mod 本身的程式畫的，左邊的對話是簡化的示意。</sub>
 
@@ -81,7 +81,7 @@ claude plugin install tappy-tokens@tappy-tokens
 
 - **在終端機的 Claude Code 裡**：輸入 `/plugin install tappy-tokens --marketplace TTMoon1030/tappy-tokens`
 - **桌面版 Claude 的 Code 分頁**：按輸入框旁的 **+** → **Plugins** → **Add marketplace**，填 `TTMoon1030/tappy-tokens`，再按 **Add plugin**。
-- **更新**：先執行 `claude plugin marketplace update tappy-tokens`，再執行 `claude plugin update tappy-tokens@tappy-tokens`，然後開新對話。目前的版本寫在「設定」頁最下面。
+- **更新**：先執行 `claude plugin marketplace update tappy-tokens`，再執行 `claude plugin update tappy-tokens@tappy-tokens`，然後開新對話。已經開著的對話，踢踢會提示「有新版」，打開面板按一下、再按 Enter 就換好，不用重開（1.4.0 以前的版本不會提示，在對話裡輸入 `/reload-plugins` 也一樣）。目前的版本寫在「設定」頁最下面。
 - **移除**：`claude plugin uninstall tappy-tokens@tappy-tokens`。用量紀錄會留著，不要的話自己刪掉 `~/.claude/tappy-tokens/`。
 
 </details>

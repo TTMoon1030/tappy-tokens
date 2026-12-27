@@ -5,9 +5,11 @@ import type { Engine } from 'claude-code/testing'
 import { count, duration } from '../hooks/format'
 import { guess, say, speak, stored, storedTitle } from '../hooks/lang'
 import { noteOf } from '../hooks/mood'
+import { folderNext } from '../hooks/renew'
 import { filmOf, meterText, robot } from '../hooks/robot'
-import { dayBars, fuelGauge, office, sceneOf, stageDot, coffeeCups } from '../hooks/scenery'
+import { cockpit, coffeeCups, dayBars, fuelGauge, pilot, sceneOf, stageDot } from '../hooks/scenery'
 import { compared, fuelWords, helperTip, inCoffee, tipOf } from '../hooks/simple'
+import { VERSION } from '../hooks/version'
 import type { MoodKind } from '../types'
 
 const HOME = 'C:/Users/me/.claude'
@@ -50,6 +52,8 @@ const engine = (on: On, files: Record<string, string> = {}, stored: Record<strin
     tokens: 200_000, compacted: undefined as object | undefined, compact: async (): Promise<unknown> => undefined, toasts: [] as string[], notices: [] as { text: string; untilBack?: boolean }[],
     /** 跨對話記住的設定；測試可以直接改，當作別的對話改的。 */
     kept: { ...stored } as Record<string, unknown>,
+    /** 硬碟上的踢踢是哪一版；測試可以直接改，當作剛更新完。 */
+    release: undefined as string | undefined, draft: '',
   }
   const encoder = new TextEncoder()
   const key = (path: string) => {
@@ -76,6 +80,12 @@ const engine = (on: On, files: Record<string, string> = {}, stored: Record<strin
     await world.compact()
 
     return { value: { text: '' } } as never
+  })
+  on('prompt.read', () => ({ value: { text: world.draft, cursor: 0 } }))
+  on('prompt.fill', (_, e) => {
+    world.draft = e.text
+
+    return { isFilled: true, text: e.text, cursor: e.text.length }
   })
   on('command.register', () => ({ value: { command: 'tappy-tokens' } }))
   on('ui.open', (_, e) => {
@@ -148,6 +158,11 @@ const engine = (on: On, files: Record<string, string> = {}, stored: Record<strin
     }
   })
   on('fs.read', (_, e) => {
+    // 看硬碟上是哪一版，不算在讀用量紀錄裡。
+    if (e.path.replaceAll('\\', '/').endsWith('.claude-plugin/plugin.json')) {
+      return { value: world.release === undefined ? '' : JSON.stringify({ version: world.release }) }
+    }
+
     world.calls.read += 1
 
     if (world.isLogBroken && e.path.endsWith('.jsonl')) {
@@ -926,6 +941,54 @@ test('踢踢的大小可以調：圖和字一起變，有上下限，別的對�
   await later.unmount()
 })
 
+test('硬碟上有新版：開著的對話會提示，按一下把指令填進輸入框，不會蓋掉正在打的字', async ($, on) => {
+  const { world, clock } = engine(on, {}, FIRST)
+  await start($)
+  const ui = await $.ui.mount({ ...pane(), surface: 'desktop' })
+  world.release = VERSION
+  await clock.advance(45_000)
+  expect(await ui.find({ key: 'renew' })).toBeUndefined()
+
+  // 檔案可能還在寫，看到兩次一樣才算。
+  world.release = '99.0.0'
+  await clock.advance(15_000)
+  expect(await ui.find({ key: 'renew' })).toBeUndefined()
+  await clock.advance(15_000)
+  expect(await ui.find({ type: 'Text', text: /踢踢有新版 99\.0\.0/ })).toBeDefined()
+
+  await ui.press({ key: 'renew' })
+  expect(world.draft).toBe('/reload-plugins')
+  world.draft = '還沒打完的話'
+  await ui.press({ key: 'renew' })
+  expect(world.draft).toBe('還沒打完的話')
+  expect(world.toasts.at(-1)).toMatch(/輸入 \/reload-plugins/)
+
+  // 退回原本的版本，提示就收起來。
+  world.release = VERSION
+  await clock.advance(30_000)
+  expect(await ui.find({ key: 'renew' })).toBeUndefined()
+  await ui.unmount()
+
+  // 完整數據版也按得到。
+  world.kept['settings'] = { isExpert: true, hasPlan: true }
+  world.id = 's2'
+  await start($)
+  world.release = '99.0.0'
+  await clock.advance(30_000)
+  const full = await $.ui.mount({ ...pane(), surface: 'desktop' })
+  expect(await full.find({ key: 'renew' })).toBeDefined()
+  await full.unmount()
+
+  // 從 GitHub 裝的，看安裝紀錄指到哪一版；直接讀原資料夾的就看自己。
+  const cache = 'C:\\Users\\me\\.claude\\plugins\\cache\\tappy-tokens\\tappy-tokens\\'
+  const record = { plugins: { 'other@x': [{ installPath: 'C:\\Users\\me\\.claude\\plugins\\cache\\x\\other\\2.0.0' }], 'tappy-tokens@tappy-tokens': [{ installPath: `${cache}1.5.0` }] } }
+  expect(folderNext(`${cache}1.4.0`, record)).toMatch(/tappy-tokens\/1\.5\.0$/)
+  expect(folderNext('/home/me/tappy', record)).toBe('/home/me/tappy')
+  // 兩個專案各裝一版，自己這一份還在，就沒有新版。
+  const both = { plugins: { 'tappy-tokens@tappy-tokens': [{ installPath: `${cache}1.4.0` }, { installPath: `${cache}1.5.0` }] } }
+  expect(folderNext(`${cache}1.5.0`, both)).toMatch(/1\.5\.0$/)
+})
+
 test('每種狀態播對的那一段，而且圖都在 app 收得下的大小內', () => {
   const kinds: MoodKind[] = ['idle', 'think', 'work', 'wait', 'done', 'oops', 'sleep']
   const base = { note: '', helpers: 0, left: 0.5 }
@@ -1076,7 +1139,7 @@ test('平常的版本看得到 token：首頁、這個對話、本週，四種�
   expect((await art()).filter(one => one.includes('animation:n ') || one.includes('animation:u0'))).toEqual(
     drawn.filter(one => one.includes('animation:n ') || one.includes('animation:u0')),
   )
-  expect((await art()).some(one => one.includes('animation:t 1440ms'))).toBe(true)
+  expect((await art()).some(one => one.includes('animation:b 1920ms'))).toBe(true)
   // 內容變了就直接換成靜止的，不重播。
   world.week = 9
   await ask($, world, '第三件事', 5_000_000, 't3')
@@ -1097,14 +1160,17 @@ test('往下滑不會被拉回去：每張圖外面都有撐住高度的框', as
   await start($)
   await ask($, world, '第一件事', 500_000, 't1')
   const ui = await $.ui.mount({ ...pane(), surface: 'desktop' })
-  const stage = async () => (await ui.findAll({ type: 'Svg' })).find(svg => String(svg.props['source']).includes('height="250"'))
+  const stage = async () => (await ui.findAll({ type: 'Svg' })).filter(svg => String(svg.props['source']).includes('height="250"')).map(svg => [svg.props['source'], svg.props['alt']])
 
   // app 更新時會把圖抽走再放回，抽走的瞬間要有框撐住，不然上面的內容變矮、捲動位置就一路滑回頂端。
   const isFramed = async () => {
     const pictures = await ui.findAll({ type: 'Svg' })
-    const frames = (await ui.findAll({ type: 'Box' })).filter(box => Number(box.props['minHeight']) > 0)
+    const boxes = await ui.findAll({ type: 'Box' })
+    const frames = boxes.filter(box => Number(box.props['minHeight']) > 0)
+    // 疊在上面的那張不佔位置，底下那張的框就夠了。
+    const layers = boxes.filter(box => box.props['position'] === 'absolute')
     expect(pictures.length).toBeGreaterThan(0)
-    expect(frames).toHaveLength(pictures.length)
+    expect(frames.length + layers.length).toBe(pictures.length)
   }
 
   for (const tab of ['now', 'talk', 'past'] as const) {
@@ -1122,7 +1188,7 @@ test('往下滑不會被拉回去：每張圖外面都有撐住高度的框', as
 
   await ui.press({ key: 'mode' })
 
-  // 換一個動作，工作台的圖和替代文字都不變，app 才會沿用同一張。
+  // 換一個動作，駕駛艙和踢踢的圖和替代文字都不變，app 才會沿用同一張。
   await ui.press({ key: 'tab-now' })
   await $.turn.start({ turnId: 't2', text: '第二件事' })
   world.tools = ['Bash']
@@ -1131,7 +1197,8 @@ test('往下滑不會被拉回去：每張圖外面都有撐住高度的框', as
   world.tools = ['Write']
   await step($, world, 1000, 't2')
   const after = await stage()
-  expect([after?.props['source'], after?.props['alt']]).toEqual([before?.props['source'], before?.props['alt']])
+  expect(before).toHaveLength(2)
+  expect(after).toEqual(before)
   await ui.unmount()
 })
 
@@ -1448,11 +1515,21 @@ test('對話太長：做完事提醒一次，按一下就整理；在跑的時�
 
 test('首頁的圖都在 app 收得下的大小內', () => {
   for (const scene of ['busy', 'wait', 'cheer', 'calm', 'nap'] as const) {
-    for (const phase of ['day', 'dusk', 'night'] as const) {
-      const art = office(scene, phase)
+    const [behind, front] = [cockpit(scene), pilot(scene)]
+
+    for (const art of [behind, front]) {
+      const words = art.replace(/base64,[^"]+/g, '')
       expect(art.length).toBeLessThan(131_072)
-      expect(/NaN|undefined/.test(art.replace(/base64,[^"]+/g, ''))).toBe(false)
+      expect(/NaN|undefined/.test(words)).toBe(false)
+      // 每個用到的動畫都要有定義，不然畫面會停著不動。
+      const named = [...words.matchAll(/animation:(\w+) /g)].map(found => found[1])
+      expect(named.filter(name => !words.includes(`@keyframes ${name}{`))).toEqual([])
     }
+
+    // 窗外和螢幕的內容要墊在駕駛艙後面，前面的零件才擋得住它。
+    const cabin = behind.lastIndexOf('<image width="600"')
+    expect(behind.lastIndexOf('<g transform="matrix')).toBeLessThan(cabin)
+    expect(front).not.toContain('matrix')
   }
 
   const drawn = [fuelGauge(0.05, true), coffeeCups(0, true), coffeeCups(2.4, true), coffeeCups(30, false), dayBars([0, 4000, 12_345_678, 250_000_000].map(tokens => ({ at: START, tokens })), true), stageDot(3, true)]
@@ -1648,8 +1725,8 @@ test('英文的數字、時間和存成中文的短詞', () => {
     expect([...notes, '寫回答', '開始前的了解', '小幫手', '（自動執行）'].filter(note => HAN.test(stored(note)))).toEqual([])
     expect(storedTitle('排程：daily report')).toBe('Scheduled: daily report')
     expect(storedTitle('my own words')).toBe('my own words')
-    expect(office('wait', 'day')).toContain('Your turn')
-    expect(office('cheer', 'day')).toContain('>Done<')
+    expect(cockpit('wait')).toContain('>turn<')
+    expect(cockpit('cheer')).toContain('>Done<')
   } finally {
     speak('zh')
   }

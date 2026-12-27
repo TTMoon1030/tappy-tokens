@@ -36,7 +36,7 @@ import { CHECKED_ON, CURRENT, SOURCE, WRITE_1H, WRITE_5M, nameOf, priceOf } from
 import type { Price } from './prices'
 import { tally } from './live'
 import { FACES, filmOf, robot } from './robot'
-import { alarmWords, alarms, drawSimple, langPicker, seats, sizeNote, sizePicker } from './simple'
+import { alarmWords, alarms, drawSimple, langPicker, newVersion, seats, sizeNote, sizePicker } from './simple'
 import { ACCENT, FULL, GRAY, capsule, columns, playOnce, ring, roomFor, rowsFor } from './shapes'
 import type { Part } from './shapes'
 import { KINDS, costOf, spendOfTask, sum, tokensOf, usdOf } from './tally'
@@ -63,6 +63,10 @@ export type Scene = {
   mood: Mood
   /** 別的對話現在在做什麼。 */
   others: readonly LiveRow[]
+  /** 等著換上的新版本；沒有就是 null。 */
+  renewal: string | null
+  /** 按「換成新版」。 */
+  reload: () => void
   show: (tab: Look['tab']) => void
   /** 「本週」翻到幾週前。 */
   showWeek: (weeksAgo: number) => void
@@ -845,6 +849,7 @@ export const drawPane = (ui: Ui, scene: Scene) => {
   return (
     <Box flexDirection="column" gap="lg">
       {picker(ui, 'tab', tabs(), tab, scene.show)}
+      {newVersion(ui, scene)}
       {(tab === 'now' || tab === 'talk') && nowTab(ui, scene)}
       {tab === 'past' &&
         (scene.viewed === null ? pastTab(ui, scene) : viewedTab(ui, scene, scene.viewed))}
@@ -856,7 +861,7 @@ export const drawPane = (ui: Ui, scene: Scene) => {
   )
 }
 
-export type BuddyScene = Pick<Scene, 'now' | 'look' | 'week' | 'at' | 'Svg' | 'mood' | 'others'>
+export type BuddyScene = Pick<Scene, 'now' | 'look' | 'week' | 'at' | 'Svg' | 'mood' | 'others' | 'renewal'>
 
 /** 這次任務和整個對話各花多少美元。 */
 const spentOn = ({ now, look }: Pick<BuddyScene, 'now' | 'look'>) => {
@@ -936,7 +941,10 @@ const words = (scene: BuddyScene): string => {
     oops: `${say('沒跑完 · 這次', 'Stopped early ·')} ${spent}`,
   }[mood.kind]
 
-  return `${line}${left}${elsewhere(others)}`
+  // 忙的時候不插話，閒著才提。
+  const fresh = scene.renewal !== null && mood.kind !== 'think' && mood.kind !== 'work' ? say(' · 有新版', ' · New version') : ''
+
+  return `${line}${left}${elsewhere(others)}${fresh}`
 }
 
 const portrait = (scene: BuddyScene, size: number, alt: string) => {
