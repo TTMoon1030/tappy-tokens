@@ -23,7 +23,7 @@
 - **每件事用了多少**：這個對話、每件事、每個階段，邊跑邊更新。
 - **換算成你實際付的錢**：訂閱的人照週額度分攤月費，用 API 的人照官方單價。
 - **一隻看全部**：別的對話在跑、在等你，這裡也看得到。
-- **環境和大小自己選**：讓牠開飛碟或坐辦公室；輸入框上方的踢踢可以從 50% 調到 250%。
+- **環境和大小自己選**：讓牠開飛碟、下廚或坐辦公室；輸入框上方的踢踢可以從 50% 調到 250%。
 - **用很多會提醒**：一件事每多用掉一週額度的 5% 說一聲，只提醒，不會停掉任務。
 - **自己不花 token**：不呼叫模型、不連網，也不往對話裡加內容。
 
@@ -82,6 +82,16 @@ claude plugin install tappy-tokens@tappy-tokens
 - **在終端機的 Claude Code 裡**：輸入 `/plugin install tappy-tokens --marketplace TTMoon1030/tappy-tokens`
 - **桌面版 Claude 的 Code 分頁**：按輸入框旁的 **+** → **Plugins** → **Add marketplace**，填 `TTMoon1030/tappy-tokens`，再按 **Add plugin**。
 - **更新**：先執行 `claude plugin marketplace update tappy-tokens`，再執行 `claude plugin update tappy-tokens@tappy-tokens`，然後開新對話。已經開著的對話，踢踢會提示「有新版」，打開面板按一下、再按 Enter 就換好，不用重開（1.4.0 以前的版本不會提示，在對話裡輸入 `/reload-plugins` 也一樣）。目前的版本寫在「設定」頁最下面。
+- **全自動更新**（選用）：設好之後，新版會自己裝，開著的對話也會自己換，不用按任何東西。把下面這段貼給 Claude：
+
+  ```text
+  請幫我把 tappy-tokens 設成自動更新。先備份 ~/.claude/settings.json，再合併這些內容，其他設定都不要動：
+  1. extraKnownMarketplaces 的 tappy-tokens 加上 "autoUpdate": true（沒有這一筆就新增，source 是 github，repo 是 TTMoon1030/tappy-tokens）
+  2. env 加上 CLAUDE_CODE_PLUGIN_DIRS＝家目錄完整路徑/.claude/plugins/marketplaces/tappy-tokens、CLAUDE_CODE_PLUGIN_DIR_WATCH＝"1"、FORCE_AUTOUPDATE_PLUGINS＝"1"
+  如果 CLAUDE_CODE_PLUGIN_DIRS 已經有值，先問我。先確認那個資料夾存在，改完檢查 JSON 格式。
+  ```
+
+  然後把 Claude 完全關掉再開一次。送出每個對話的第一句話後，10 分鐘內會檢查一次新版。`FORCE_AUTOUPDATE_PLUGINS` 對所有外掛都有效：其他開了自動更新的外掛來源也會跟著更新。
 - **移除**：`claude plugin uninstall tappy-tokens@tappy-tokens`。用量紀錄會留著，不要的話自己刪掉 `~/.claude/tappy-tokens/`。
 
 </details>
@@ -123,9 +133,9 @@ claude plugin install tappy-tokens@tappy-tokens
 
 ### 幫踢踢換個環境
 
-![左邊是在飛碟裡操控面板，右邊是在辦公室的工作台前打字](docs/images/places.png)
+![踢踢在飛碟、廚房和辦公室裡忙](docs/images/places.png)
 
-**設定** → **踢踢的環境**，選 **飛碟** 或 **辦公室**。選了馬上變，其他開著的對話約 15 秒內跟上。辦公室的天色會跟著時間變：白天、傍晚、晚上。
+**設定** → **踢踢的環境**，選 **飛碟**、**料理** 或 **辦公室**。料理就是英文的 cooking，正在做的意思：任務在跑，牠就切菜、翻鍋、攪湯；做完就上菜。選了馬上變，其他開著的對話約 15 秒內跟上。辦公室的天色會跟著時間變：白天、傍晚、晚上。
 
 ### 踢踢的大小自己調
 

@@ -1,7 +1,7 @@
 # 把模型拍成一格一格。用法：
 #   blender -b -P render.py -- <輸出資料夾> look             先看每種狀態各一張
 #   blender -b -P render.py -- <輸出資料夾> mood:idle ...    拍指定的片段（見 MOODS），coffee 是大冰美
-# 首頁的飛碟駕駛艙是另一支：saucer/film.py。
+# 首頁的大場景是另外幾支：saucer.py、kitchen.py、office.py，共用 place.py。
 import json
 import math
 import os
@@ -207,7 +207,7 @@ class Stage:
         self.bot.pose(head=(0.26, 0.14, 0), lean=(0, -0.1), eyes="shut", tall=0.97)
 
     def meter(self):
-        """數字要貼在哪裡：平常在肚子上，有桌子或平板時貼在那上面。回傳左上、右上、左下（0 到 1）。"""
+        """額度電池要貼在哪裡：平常在肚子上，有桌子或平板時貼在那上面。回傳左上、右上、左下（0 到 1）。"""
         from bpy_extras.object_utils import world_to_camera_view as project
 
         spots = self.spots or [self.bot.root.matrix_world @ self.bot.face(x, z, 0.02) for x, z in ((-0.36, 0.96), (0.36, 0.96), (-0.36, 0.58))]

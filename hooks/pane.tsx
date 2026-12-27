@@ -948,9 +948,7 @@ const words = (scene: BuddyScene): string => {
 }
 
 const portrait = (scene: BuddyScene, size: number, alt: string) => {
-  const { Svg, now, look, week, at, mood } = scene
-  const usd = spentOn({ now, look })
-  const isResting = mood.kind === 'idle' || mood.kind === 'sleep'
+  const { Svg, week, at, mood } = scene
 
   return Svg !== undefined && (
     <Svg
@@ -959,8 +957,6 @@ const portrait = (scene: BuddyScene, size: number, alt: string) => {
           kind: caller(scene) === undefined ? mood.kind : 'wait',
           note: mood.note,
           helpers: mood.helpers,
-          // 肚子上的數字：跑任務時算這次任務，休息時顯示整個對話。
-          amount: (isResting ? usd.all : usd.task) * (look.isTwd ? look.rate : 1),
           // 取到 5% 一格，額度小小變動時圖不用換。
           left: week && Math.round((1 - week.percentUsed / 100) * 20) / 20,
           tone: { calm: '#dfe8f2', fast: '#ffa526', risky: '#ff5a52' }[

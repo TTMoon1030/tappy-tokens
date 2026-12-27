@@ -25,7 +25,7 @@ While a task runs, it is busy at the controls of its flying saucer. Click it to 
 - **Usage per task**: this chat, each task and each stage, updated as it runs.
 - **In money you actually pay**: your plan's monthly fee split by weekly usage, or API prices if you pay per token.
 - **One robot for all your chats**: see which others are running or waiting for you.
-- **Your choice of place and size**: let Tappy fly a saucer or work in an office, and set its size above the prompt box from 50% to 250%.
+- **Your choice of place and size**: let Tappy fly a saucer, cook or work in an office, and set its size above the prompt box from 50% to 250%.
 - **Heads-up on heavy tasks**: a notice for every 5% of the weekly limit one task uses. It never stops a task.
 - **Costs no tokens itself**: no model calls, no network, nothing added to your conversation.
 
@@ -82,6 +82,16 @@ claude plugin install tappy-tokens@tappy-tokens
 - **Inside a terminal Claude Code session**: `/plugin install tappy-tokens --marketplace TTMoon1030/tappy-tokens`
 - **Desktop app, Code tab**: click **+** next to the prompt box → **Plugins** → **Add marketplace**, enter `TTMoon1030/tappy-tokens`, then **Add plugin**.
 - **Update**: run `claude plugin marketplace update tappy-tokens`, then `claude plugin update tappy-tokens@tappy-tokens`, and start a new conversation. In chats that are already open, Tappy says a new version is ready: open the panel, press the button, then Enter, and there's no need to reopen them. (Versions before 1.4.0 don't say so. Send `/reload-plugins` in the chat instead.) The version is at the bottom of Settings.
+- **Fully automatic updates** (optional): new versions install themselves and open chats switch over, with nothing to press. Paste this to Claude:
+
+  ```text
+  Please set tappy-tokens to update automatically. Back up ~/.claude/settings.json first, then merge these in and leave everything else alone:
+  1. In extraKnownMarketplaces, give tappy-tokens "autoUpdate": true (add the entry if it's missing: source github, repo TTMoon1030/tappy-tokens)
+  2. In env, add CLAUDE_CODE_PLUGIN_DIRS = <full path of my home folder>/.claude/plugins/marketplaces/tappy-tokens, CLAUDE_CODE_PLUGIN_DIR_WATCH = "1" and FORCE_AUTOUPDATE_PLUGINS = "1"
+  If CLAUDE_CODE_PLUGIN_DIRS already has a value, ask me first. Check that the folder exists, and that the JSON is valid when you're done.
+  ```
+
+  Then quit Claude completely and open it again. It checks for a new version within 10 minutes of the first message in each chat. `FORCE_AUTOUPDATE_PLUGINS` applies to every plugin, so other plugin sources with auto-update on will update too.
 - **Uninstall**: `claude plugin uninstall tappy-tokens@tappy-tokens`. Your usage history stays in `~/.claude/tappy-tokens/`; delete that folder if you don't want it.
 
 </details>
@@ -105,9 +115,9 @@ claude plugin install tappy-tokens@tappy-tokens
 
 ### Give Tappy a different place
 
-![Left: working the controls of a flying saucer. Right: typing at a desk in an office](docs/images/places.png)
+![Tappy busy in a flying saucer, a kitchen and an office](docs/images/places.png)
 
-Go to **Settings** → **Tappy’s place** and pick **Flying saucer** or **Office**. It changes right away, and other open chats follow within about 15 seconds. The light in the office follows the time of day.
+Go to **Settings** → **Tappy’s place** and pick **Flying saucer**, **Cooking** or **Office**. In the kitchen, Tappy chops, tosses the wok and stirs the soup while your task is cooking, then serves the dish when it’s done. It changes right away, and other open chats follow within about 15 seconds. The light in the office follows the time of day.
 
 ### Make Tappy bigger or smaller
 

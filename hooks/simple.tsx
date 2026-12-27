@@ -233,7 +233,7 @@ const tableau = (ui: Ui, scene: Scene, Svg: NonNullable<Scene['Svg']>) => {
     scene,
     250 / 600,
     <Box flexDirection="column">
-      <Svg source={place.back(mood.kind, at)} alt={place.alt()} />
+      <Svg source={place.back(at)} alt={place.alt()} />
       <Box position="absolute" top={0} left={0} right={0} flexDirection="column">
         <Svg source={place.front(mood.kind)} alt={say('踢踢', 'Tappy')} />
       </Box>
@@ -242,7 +242,7 @@ const tableau = (ui: Ui, scene: Scene, Svg: NonNullable<Scene['Svg']>) => {
 }
 
 /** 選踢踢的環境；底下直接放畫面，選了馬上看得到。 */
-const places = (): readonly Option<Look['place']>[] => (['saucer', 'office'] as const).map(id => [id, PLACES[id].name()])
+const places = (): readonly Option<Look['place']>[] => (['saucer', 'kitchen', 'office'] as const).map(id => [id, PLACES[id].name()])
 
 /** 最上面：踢踢在忙的畫面，和這件事用了多少。 */
 const trip = (ui: Ui, scene: Scene) => {

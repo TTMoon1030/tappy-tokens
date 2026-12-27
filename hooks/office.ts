@@ -1,9 +1,8 @@
-import { busy, calm, cheer, nap, screens, set, shade, wait } from './film/office'
-import { say } from './lang'
-import { actor, moving, open, pane, photo, said } from './stage'
+import { busy, calm, cheer, nap, screens, set, shade, spots, wait } from './film/office'
+import { actor, breathe, onBeat, open, pane, photo } from './stage'
 import type { Scene } from './stage'
 
-/** 環境之二：白色弧形工作台的辦公室，踢踢在好幾台裝置間打字，窗外的天色跟著時間變。3D 是先算好的（art/office.py），螢幕即時畫。 */
+/** 環境之三：白色弧形工作台的辦公室，踢踢在好幾台裝置間打字，窗外的天色跟著時間變。3D 是先算好的（art/office.py），螢幕即時畫。 */
 
 const STRIPS = { busy, wait, cheer, calm, nap }
 
@@ -62,32 +61,38 @@ const code = (rows: number, gap: number, wide: number, copies: number): string =
 
 const BARS = [38, 62, 30, 74, 50, 66, 44, 58]
 
-const chart = BARS.map((tall, i) => bar(12 + i * 23, 93 - tall, 14, tall, i % 3 === 1 ? CORAL : ICE, ` class="g" style="animation-delay:${((i % 3) * 0.05).toFixed(2)}s"`)).join('')
+const chart = BARS.map((tall, i) => bar(12 + i * 23, 93 - tall, 14, tall, i % 3 === 1 ? CORAL : ICE, ` class="g"`)).join('')
 
 const tiles = Array.from({ length: 12 }, (_, i) =>
-  bar(6 + (i % 4) * 23, 6 + Math.floor(i / 4) * 18, 19, 14, i % 5 === 0 ? '#fff' : i % 3 === 0 ? CORAL : ICE, ` class="q" style="animation-delay:-${((i * 7) % 12) / 10}s"`),
+  bar(6 + (i % 4) * 23, 6 + Math.floor(i / 4) * 18, 19, 14, i % 5 === 0 ? '#fff' : i % 3 === 0 ? CORAL : ICE, ` class="${i % 2 === 0 ? 'q' : 'o'}"`),
 ).join('')
 
 const pings = bar(6, 10, 30, 16, CORAL, ' class="p"') + bar(6, 32, 30, 12, PALE) + bar(6, 50, 30, 12, PALE, ' opacity=".6"')
 
-/** 主機櫃的燈：每層三顆，快慢不一。 */
+/** 主機櫃的燈：每層三顆，分兩組輪流閃。 */
 const lights = Array.from({ length: 18 }, (_, i) =>
-  `<circle cx="${14 + (i % 3) * 11}" cy="${13 + Math.floor(i / 3) * 23.3}" r="2.6" fill="${[MINT, CORAL, ICE][(i * 5) % 3] ?? MINT}" class="l" style="animation-delay:-${((i * 7) % 10) / 10}s"/>`,
+  `<circle cx="${14 + (i % 3) * 11}" cy="${13 + Math.floor(i / 3) * 23.3}" r="2.6" fill="${[MINT, CORAL, ICE][(i * 5) % 3] ?? MINT}" class="${(i * 7) % 3 === 0 ? 'l' : 'n'}"/>`,
 ).join('')
 
 const TICK = `<path d="M71 53l20 19 38-42" fill="none" stroke="${MINT}" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>`
 
-/** 每種情況，各面螢幕上顯示什麼。上面有字，字跟著語言換，所以每次重新組。 */
-const shownOn = (): Readonly<Record<Scene, Partial<Record<Glass, string>>>> => ({
+/** 等你說話的對話泡泡。 */
+const BUBBLE = `<path d="M66 22h68a14 14 0 0 1 14 14v22a14 14 0 0 1-14 14h-22l-14 13v-13H66a14 14 0 0 1-14-14V36a14 14 0 0 1 14-14z" fill="#fff"/>${[78, 100, 122].map(x => `<circle cx="${x}" cy="47" r="6" fill="#ff4b45"/>`).join('')}`
+
+/** 做完的星星。 */
+const STAR = `<path d="M100 16l10.6 21.4 23.7 3.5-17.1 16.7 4 23.6L100 70.1 78.8 81.2l4-23.6-17.1-16.7 23.7-3.5z" fill="${MINT}" stroke="${MINT}" stroke-width="5" stroke-linejoin="round"/>`
+
+/** 每種情況，各面螢幕上顯示什麼。只用符號，不放文字：螢幕縮小後字看不清楚，也不用跟著語言換。 */
+const SHOWN: Readonly<Record<Scene, Partial<Record<Glass, string>>>> = {
   busy: { wide_left: `<g class="t">${code(10, 10.3, 160, 2)}</g>`, wide_right: chart, tablet: tiles, phone: pings, rack: lights },
   wait: {
     wide_left: `<g class="r"><circle cx="100" cy="50" r="33" fill="#ff4b45"/><path d="M100 32v22" stroke="#fff" stroke-width="9" stroke-linecap="round"/><circle cx="100" cy="68" r="5" fill="#fff"/></g>`,
-    wide_right: said([say('等你回覆', 'Your turn')], 36, '#fff', [100, 51]),
+    wide_right: BUBBLE,
     tablet: `<g opacity=".5">${tiles}</g>`,
     phone: `<g class="r">${bar(6, 12, 30, 18, '#ff4b45')}</g>`,
     rack: lights,
   },
-  cheer: { wide_left: TICK, wide_right: said([say('完成', 'Done')], 42, MINT, [100, 51]), phone: bar(6, 12, 30, 14, MINT), rack: lights },
+  cheer: { wide_left: TICK, wide_right: STAR, phone: bar(6, 12, 30, 14, MINT), rack: lights },
   calm: {
     wide_left: `<g opacity=".55">${code(8, 11.2, 160, 1)}</g>`,
     wide_right: `<g opacity=".55">${chart}</g>`,
@@ -95,7 +100,7 @@ const shownOn = (): Readonly<Record<Scene, Partial<Record<Glass, string>>>> => (
     rack: `<g opacity=".6">${lights}</g>`,
   },
   nap: { rack: `<circle cx="14" cy="13" r="2.6" fill="${MINT}" opacity=".7"/>` },
-})
+}
 
 /**
  * 打字一圈的時間表，單位是第幾格；跟 art/render.py 的 YAW 一致，改一邊要跟著改另一邊。
@@ -105,20 +110,29 @@ const TURNS = { front: [0, 7], left: [12, 20], right: [25, 33] } as const
 const LAP = busy.ms.length
 /** 一圈幾毫秒。 */
 const ROUND = busy.ms.reduce((n, one) => n + one, 0)
-const share = (at: number): string => `${((at / LAP) * 100).toFixed(1)}%`
+const beat = (name: string, looks: readonly (readonly [number, string])[]) => onBeat(name, LAP, ROUND / LAP, looks)
 
-/** 每三格敲一下：敲到的那一格半亮，然後暗掉。 */
+/** 每三格敲一下：敲到的那一格全亮，接著半亮，然後暗掉。 */
 const flicker = (name: string, [from, to]: readonly [number, number]): string =>
-  `@keyframes ${name}{0%{opacity:0}${Array.from({ length: to - from }, (_, i) => `${share(from + i)}{opacity:${i % 3 === 0 ? 1 : i % 3 === 1 ? 0.6 : 0}}`).join('')}${share(to)},100%{opacity:0}}`
+  beat(name, [[0, `opacity:${from === 0 ? 1 : 0}`], ...Array.from({ length: to - from }, (_, i) => [from + i, `opacity:${[1, 0.6, 0][i % 3]}`] as const), [to, 'opacity:0']])
 
 const ACTS = [
-  // 左邊的程式碼：轉過去打的時候才往上捲，剛好捲完一整頁，接回開頭看不出來。
-  `@keyframes t{0%,${share(TURNS.left[0])}{transform:translateY(0)}${share(TURNS.left[1])},100%{transform:translateY(-103px)}}`,
+  // 左邊的程式碼：轉過去打的時候才一行一行往上捲，剛好捲完一整頁，接回開頭看不出來。
+  beat('t', [[0, 'transform:translateY(0)'], ...Array.from({ length: 8 }, (_, i) => [TURNS.left[0] + i, `transform:translateY(${(-103 * (i + 1)) / 8}px)`] as const)]),
   // 右邊的長條圖：打的時候才跳。
-  `@keyframes g{0%,${share(25)}{transform:scaleY(1)}${share(27)}{transform:scaleY(.4)}${share(29)}{transform:scaleY(.9)}${share(31)}{transform:scaleY(.5)}${share(33)},100%{transform:scaleY(1)}}`,
+  beat('g', [[0, 'transform:scaleY(1)'], ...[0.8, 0.45, 0.7, 0.95, 0.6, 0.5, 0.8, 1].map((tall, i) => [TURNS.right[0] + i, `transform:scaleY(${tall})`] as const)]),
   // 手機：第 3 格右手點下去的時候亮一下。
-  `@keyframes p{0%,${share(2.8)}{opacity:.45}${share(3)}{opacity:1;transform:scale(1.25)}${share(8)},100%{opacity:.45}}`,
+  beat('p', [[0, 'opacity:.45'], [3, 'opacity:1'], [6, 'opacity:.45']]),
+  // 平板的方塊，兩組輪流亮。
+  beat('q', [[0, 'opacity:1'], [9, 'opacity:.3'], [18, 'opacity:1'], [27, 'opacity:.3']]),
+  beat('o', [[0, 'opacity:.3'], [9, 'opacity:1'], [18, 'opacity:.3'], [27, 'opacity:1']]),
+  flicker('a', TURNS.front),
+  flicker('b', TURNS.left),
+  flicker('c', TURNS.right),
 ].join('')
+
+/** 主機櫃的燈，跟著 0.48 秒的節拍輪流閃。 */
+const LAMPS = onBeat('l', 2, 480, [[0, 'opacity:1'], [1, 'opacity:.25']]) + onBeat('n', 2, 480, [[0, 'opacity:.25'], [1, 'opacity:1']])
 
 /** 手敲下去的地方，冒出三條短短的線：正面、左邊、右邊。 */
 const TAPS = ([[300, 193, 'a'], [189, 158, 'b'], [411, 158, 'c']] as const)
@@ -129,41 +143,33 @@ const TAPS = ([[300, 193, 'a'], [189, 158, 'b'], [411, 158, 'c']] as const)
 const GLOW =
   '<radialGradient id="n"><stop stop-color="#7fb0e6" stop-opacity=".34"/><stop offset="1" stop-color="#7fb0e6" stop-opacity="0"/></radialGradient><ellipse cx="140" cy="80" rx="150" ry="95" fill="url(#n)"/><ellipse cx="460" cy="80" rx="150" ry="95" fill="url(#n)"/>'
 
-/** 後面這層，由後到前：牆和地板、螢幕內容、家具（螢幕是挖空的，前面的主機櫃才擋得住）、主機櫃的燈。 */
-export const office = (scene: Scene, phase: Phase): string => {
+/** 後面這層，由後到前：牆和地板、影子、家具。不管踢踢在做什麼都一樣，只跟著天色變。 */
+export const office = (phase: Phase): string => {
   const { wall, low, floor, near, dim } = ROOM[phase]
-  const glass = (name: Glass, fill = '#080a10') => pane(screens[name], GLASS[name], fill, fill === '' ? 0 : 3, shownOn()[scene][name] ?? '')
-  const css = [
-    scene === 'busy' ? `${['t', 'g', 'p'].map(name => `.${name}{animation:${name} ${ROUND}ms linear infinite}`).join('')}.q{animation:q .66s step-end infinite}` : '',
-    scene === 'nap' ? '' : '.l{animation:q .9s step-end infinite}',
-    scene === 'wait' || scene === 'calm' ? '.r{animation:q 1.2s ease-in-out infinite}' : '',
-  ].join('')
 
   return [
     open(600, 250),
-    `<style>.g{transform-box:fill-box;transform-origin:bottom}${moving(css)}${scene === 'busy' ? ACTS : ''}@keyframes q{50%{opacity:.25}}</style>`,
     `<defs><linearGradient id="k" x2="0" y2="1"><stop stop-color="${wall}"/><stop offset="1" stop-color="${low}"/></linearGradient><linearGradient id="j" x2="0" y2="1"><stop stop-color="${floor}"/><stop offset="1" stop-color="${near}"/></linearGradient><clipPath id="p"><rect width="600" height="250" rx="22"/></clipPath></defs>`,
     `<g clip-path="url(#p)"><rect width="600" height="${HORIZON}" fill="url(#k)"/><rect y="${HORIZON}" width="600" height="${250 - HORIZON}" fill="url(#j)"/><rect y="${HORIZON - 5}" width="600" height="5" fill="#fff" opacity="${phase === 'night' ? 0.07 : 0.55}"/>`,
     `<image width="600" height="250" preserveAspectRatio="none" ${photo(shade)}/>`,
-    phase === 'night' && scene !== 'nap' ? GLOW : '',
-    glass('wide_left'),
-    glass('wide_right'),
-    glass('tablet'),
-    glass('phone'),
+    phase === 'night' ? GLOW : '',
     `<image width="600" height="250"${dim === '' ? '' : ` style="filter:${dim}"`} ${photo(set)}/>`,
-    glass('rack', ''),
     '</g></svg>',
   ].join('')
 }
 
-/** 前面這層：踢踢，還有敲下去時冒出來的短線。 */
-export const typist = (scene: Scene): string =>
-  actor(
-    STRIPS[scene],
-    scene === 'busy'
-      ? {
-          css: `.k{opacity:0}${moving(['a', 'b', 'c'].map(name => `.${name}{animation:${name} ${ROUND}ms step-end infinite}`).join(''))}${flicker('a', TURNS.front)}${flicker('b', TURNS.left)}${flicker('c', TURNS.right)}`,
-          front: `<g stroke="${CORAL}" stroke-width="3" stroke-linecap="round" fill="none">${TAPS}</g>`,
-        }
-      : undefined,
-  )
+/** 主機櫃站在左邊螢幕前面：螢幕的內容畫到櫃子的輪廓就要裁掉，不然會壓到櫃子上。 */
+const BEHIND_RACK = `<clipPath id="v"><path clip-rule="evenodd" d="M0 0h600v250H0z M${spots.cover.map(([x, y]) => `${x} ${y}`).join('L')}z"/></clipPath>`
+
+/** 前面這層：每面螢幕的內容、踢踢，還有敲下去時冒出來的短線。 */
+export const typist = (scene: Scene): string => {
+  const shown = SHOWN[scene]
+  const glass = (name: Glass) => (shown[name] === undefined ? '' : pane(screens[name], GLASS[name], '', 0, shown[name]))
+  const isBusy = scene === 'busy'
+
+  return actor(STRIPS[scene], {
+    css: `.g{transform-box:fill-box;transform-origin:bottom}.k{opacity:0}${isBusy ? ACTS : ''}${scene === 'nap' ? '' : LAMPS}${scene === 'wait' ? breathe('r') : ''}`,
+    behind: `${BEHIND_RACK}<g clip-path="url(#v)">${glass('wide_left')}</g>${glass('wide_right')}${glass('tablet')}${glass('phone')}${glass('rack')}`,
+    ...(isBusy && { front: `<g stroke="${CORAL}" stroke-width="3" stroke-linecap="round" fill="none">${TAPS}</g>` }),
+  })
+}

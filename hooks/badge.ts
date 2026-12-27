@@ -58,7 +58,22 @@ const rings = BOTH.map(
     `<circle cx="${cx - 0.2}" cy="19.7" r="5.4" fill="${SOCKET}" opacity=".5"/><g class="s" style="transform-origin:${cx}px 20px" fill="none" stroke="${EYE}" stroke-width="2.4" stroke-linecap="round"><circle cx="${cx}" cy="20" r="3.7" opacity=".2"/><path d="M${cx} 16.3a3.7 3.7 0 1 1-3.7 3.7"/></g>`,
 ).join('')
 
-const SPIN = '.s{animation:s 1s linear infinite}@keyframes s{to{transform:rotate(360deg)}}'
+/**
+ * 一格一格動：names 是哪些零件，seconds 是一輪幾秒，stops 是走到百分之幾變成什麼樣子。
+ * 這顆小踢踢一直都在畫面上，每個對話一顆；用連續的動畫會一秒重畫 60 次，光這一顆就吃掉一個 CPU 核心的一到兩成（2026-12 實測）。
+ * 40 像素的圖一秒換十來次就看起來在動，耗能只剩幾分之一。同一種狀態的零件盡量在同樣的時間點換。
+ */
+const tick = (names: string, seconds: number, stops: readonly (readonly [number, string])[], delay = 0, times = 'infinite'): string => {
+  const [first = 'x'] = names.split(',')
+  const id = `${first}${delay === 0 ? '' : 2}`
+
+  return `${names.split(',').map(name => `.${name}`).join(',')}{animation:${id} ${seconds}s step-end ${times}${delay === 0 ? '' : ` -${delay}s`}}@keyframes ${id}{${stops.map(([at, look]) => `${at}%{${look}}`).join('')}100%{${stops[0]?.[1] ?? ''}}}`
+}
+
+const up = (y: number): string => `transform:translateY(${y}px)`
+const over = (x: number): string => `transform:translateX(${x}px)`
+
+const SPIN = tick('s', 0.96, Array.from({ length: 12 }, (_, i) => [Number(((i * 100) / 12).toFixed(2)), `transform:rotate(${i * 30}deg)`] as const))
 
 /** 小幫手：兩顆小小的頭，趴在鍵盤上幫忙敲。 */
 const mini = (cx: number, name: string): string =>
@@ -79,26 +94,31 @@ const KEYBOARD = [
   ),
 ].join('')
 
-const BLINK = '.e{animation:e 4.8s infinite}@keyframes e{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}'
+const BLINK = tick('e', 4.8, [[0, 'transform:none'], [94, 'transform:scaleY(.5)'], [95.5, 'transform:scaleY(.1)'], [98, 'transform:scaleY(.5)']])
 
-/** 瘋狂敲：兩隻手輪流，一下 0.26 秒，頭跟著震。 */
+/** 瘋狂敲：兩隻手輪流，一下 0.16 秒，敲下去的時候按鍵亮、頭跟著震。 */
+const TAP = [[0, up(-3.6)], [25, up(-1.6)], [50, up(0)], [75, up(-1.8)]] as const
+const KEY = [[0, 'opacity:.2'], [50, 'opacity:1'], [75, 'opacity:.45']] as const
 const FAST = [
-  '.y,.z{animation:y .26s ease-in infinite alternate}.z,.v{animation-delay:-.26s}@keyframes y{0%,15%{transform:translateY(-3.6px)}100%{transform:none}}',
-  '.j,.v{animation:j .26s step-end infinite alternate}.v{animation-delay:-.26s}@keyframes j{0%{opacity:.2}60%{opacity:1}}',
-  '.h{animation:k .26s ease-in-out infinite alternate}@keyframes k{to{transform:translateY(.8px)}}',
+  tick('y', 0.32, TAP),
+  tick('z', 0.32, TAP, 0.16),
+  tick('j', 0.32, KEY),
+  tick('v', 0.32, KEY, 0.16),
+  tick('h', 0.32, [[0, up(0.8)], [25, up(0)], [50, up(0.8)], [75, up(0)]]),
 ].join('')
 
 /** 慢慢敲：一隻手敲兩下，換另一隻，中間會停；round 是一輪幾秒。跟瘋狂敲差很多，才看得出有沒有在跑。 */
-const slow = (round: number): string =>
-  [
-    `.y,.z{animation:y ${round}s ease-in-out infinite}.z,.v{animation-delay:-${round / 2}s}@keyframes y{0%,12%,24%,100%{transform:none}6%,18%{transform:translateY(-2.6px)}}`,
-    `.j,.v{animation:j ${round}s step-end infinite}.v{animation-delay:-${round / 2}s}@keyframes j{0%{opacity:.35}12%{opacity:1}17%{opacity:.35}24%{opacity:1}30%{opacity:.35}}`,
-  ].join('')
+const slow = (round: number): string => {
+  const hands = [[0, up(0)], [3, up(-1.5)], [6, up(-2.6)], [10, up(-1.2)], [12, up(0)], [15, up(-1.5)], [18, up(-2.6)], [22, up(-1.2)], [24, up(0)]] as const
+  const keys = [[0, 'opacity:.35'], [12, 'opacity:1'], [15, 'opacity:.35'], [24, 'opacity:1'], [30, 'opacity:.35']] as const
+
+  return tick('y', round, hands) + tick('z', round, hands, round / 2) + tick('j', round, keys) + tick('v', round, keys, round / 2)
+}
 
 /** 瘋狂打字時，眼睛在左右兩台裝置之間瞄。 */
 const TYPING: Look = {
   face: eyes(2.6, 5),
-  move: `${FAST}.e{animation:e 2.1s ease-in-out infinite}@keyframes e{0%,28%{transform:none}36%,60%{transform:translateX(-2.6px)}68%,92%{transform:translateX(2.6px)}}`,
+  move: FAST + tick('e', 2.08, [[0, over(0)], [28, over(-1.4)], [32, over(-2.6)], [60, over(-0.8)], [64, over(1)], [68, over(2.6)], [92, over(1.2)]]),
 }
 
 const LOOKS: Readonly<Record<Film, Look>> = {
@@ -108,7 +128,7 @@ const LOOKS: Readonly<Record<Film, Look>> = {
   type: TYPING,
   read: {
     face: eyes(2.8, 5),
-    move: `${slow(3.2)}.e{animation:e .9s ease-in-out infinite alternate}@keyframes e{from{transform:translateX(-3px)}to{transform:translateX(3px)}}`,
+    move: slow(3.2) + tick('e', 1.92, [-3, -2.8, -2, -0.8, 0.8, 2, 2.8, 3, 2.8, 2, 0.8, -0.8, -2, -2.8].map((x, i, all) => [Number(((i * 100) / all.length).toFixed(1)), over(x)] as const)),
   },
   write: TYPING,
   team: { face: rings, hands: null, top: mini(6.6, 'y') + mini(33.4, 'z'), move: SPIN + FAST },
@@ -117,19 +137,21 @@ const LOOKS: Readonly<Record<Film, Look>> = {
     // 一隻手舉起來揮，另一隻停在鍵盤上。
     hands: [[6.4, 13], KEYS[0]],
     top: `<circle cx="32" cy="31.6" r="7" fill="url(#r)" stroke="#fff" stroke-width="1.2"/><path d="M32 28.2V32" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/><circle cx="32" cy="35.2" r="1.3" fill="#fff"/>`,
-    move: '.y{animation:y .32s ease-in-out infinite alternate}@keyframes y{from{transform:translate(-1.4px,1.2px)}to{transform:translate(1.6px,-1.8px)}}.h{animation:k .64s ease-in-out infinite alternate}@keyframes k{from{transform:rotate(-2deg)}to{transform:rotate(2deg)}}',
+    move:
+      tick('y', 0.64, [[0, 'transform:translate(-1.4px,1.2px)'], [12.5, 'transform:translate(-.6px,.3px)'], [25, 'transform:translate(.6px,-.9px)'], [37.5, 'transform:translate(1.4px,-1.6px)'], [50, 'transform:translate(1.6px,-1.8px)'], [62.5, 'transform:translate(.8px,-1px)'], [75, 'transform:translate(-.4px,.2px)'], [87.5, 'transform:translate(-1.2px,1px)']]) +
+      tick('h', 1.28, [[0, 'transform:rotate(-2deg)'], [25, 'transform:none'], [50, 'transform:rotate(2deg)'], [75, 'transform:none']]),
   },
   done: {
     face: arcs(-8, 22),
     hands: [[5, 14], [35, 14]],
-    move: '.h,.y,.z{animation:k .35s ease-out 6 alternate}@keyframes k{to{transform:translateY(-1.6px)}}',
+    move: tick('h,y,z', 0.64, [[0, up(0)], [12.5, up(-0.9)], [25, up(-1.5)], [37.5, up(-1.7)], [62.5, up(-1.5)], [75, up(-0.9)], [87.5, up(0)]], 0, '3'),
   },
   oops: {
     face: lines(3, 'M10.5 16.5l5.5 3.5-5.5 3.5', 'M29.5 16.5l-5.5 3.5 5.5 3.5'),
     // 兩隻手抱著臉。
     hands: [[5.6, 25], [34.4, 25]],
     // 搖頭幾下就停。
-    move: '.h,.y,.z{animation:k .16s ease-in-out 10 alternate}@keyframes k{from{transform:translateX(-.8px)}to{transform:translateX(.8px)}}',
+    move: tick('h,y,z', 0.32, [[0, over(-0.8)], [25, over(0)], [50, over(0.8)], [75, over(0)]], 0, '5'),
   },
   sleep: { face: `<g opacity=".85">${arcs(4.5, 20)}</g>` },
 }

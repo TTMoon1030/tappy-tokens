@@ -5,11 +5,12 @@ import type { Engine } from 'claude-code/testing'
 import { count, duration } from '../hooks/format'
 import { guess, say, speak, stored, storedTitle } from '../hooks/lang'
 import { noteOf } from '../hooks/mood'
+import { cook, kitchen } from '../hooks/kitchen'
 import { office, typist } from '../hooks/office'
 import { folderNext } from '../hooks/renew'
-import { cockpit, pilot } from '../hooks/saucer'
+import { pilot, saucer } from '../hooks/saucer'
 import { sceneOf } from '../hooks/stage'
-import { filmOf, meterText, robot } from '../hooks/robot'
+import { filmOf, robot } from '../hooks/robot'
 import { coffeeCups, dayBars, fuelGauge, stageDot } from '../hooks/scenery'
 import { compared, fuelWords, helperTip, inCoffee, tipOf } from '../hooks/simple'
 import { VERSION } from '../hooks/version'
@@ -992,16 +993,18 @@ test('硬碟上有新版：開著的對話會提示，按一下把指令填進�
   expect(folderNext(`${cache}1.5.0`, both)).toMatch(/1\.5\.0$/)
 })
 
-test('踢踢的環境可以換：飛碟和辦公室，選了馬上變，會記住，別的對話也跟著換', async ($, on) => {
+test('踢踢的環境可以換：飛碟、料理和辦公室，選了馬上變，會記住，別的對話也跟著換', async ($, on) => {
   const { world, clock } = engine(on, {}, FIRST)
   await start($)
   const ui = await $.ui.mount({ ...pane(), surface: 'desktop' })
   const alts = async () => (await ui.findAll({ type: 'Svg' })).map(svg => svg.props['alt'])
-  expect(await alts()).toContain('飛碟駕駛艙')
+  expect(await alts()).toContain('飛碟裡面')
 
   // 設定頁就看得到畫面，不用回首頁確認。
   await ui.press({ key: 'tab-settings' })
-  expect(await alts()).toEqual(['飛碟駕駛艙', '踢踢'])
+  expect(await alts()).toEqual(['飛碟裡面', '踢踢'])
+  await ui.press({ key: 'place-kitchen' })
+  expect(await alts()).toEqual(['廚房', '踢踢'])
   await ui.press({ key: 'place-office' })
   expect(await alts()).toEqual(['辦公室的工作台', '踢踢'])
   expect(world.kept['settings']).toMatchObject({ place: 'office' })
@@ -1011,7 +1014,7 @@ test('踢踢的環境可以換：飛碟和辦公室，選了馬上變，會記�
   // 別的對話改回飛碟。
   world.kept['settings'] = { ...(world.kept['settings'] as object), place: 'saucer' }
   await clock.advance(15_000)
-  expect(await alts()).toContain('飛碟駕駛艙')
+  expect(await alts()).toContain('飛碟裡面')
   await ui.unmount()
 
   // 終端機畫不出圖，就不用選。
@@ -1037,7 +1040,7 @@ test('每種狀態播對的那一段，而且圖都在 app 收得下的大小內
       for (const helpers of [0, 1]) {
         for (const left of [undefined, 0.05, 1]) {
           for (const size of [36, 128]) {
-            const art = robot({ kind, note, helpers, left, tone: '#46e08a', amount: 88.88 }, size)
+            const art = robot({ kind, note, helpers, left, tone: '#46e08a' }, size)
             // 超過 131072 個字，app 就只會顯示替代文字。
             expect(art.length).toBeLessThan(131_072)
             // 圖片編碼是亂碼，剛好湊出 NaN 不算。
@@ -1047,12 +1050,6 @@ test('每種狀態播對的那一段，而且圖都在 app 收得下的大小內
       }
     }
   }
-})
-
-test('肚子上的數字最多四位數', () => {
-  expect([0, 0.494, 9.43, 9.996, 37.24, 99.96, 372.4, 25_000].map(meterText)).toEqual([
-    '0.00', '0.49', '9.43', '10.0', '37.2', '100', '372', '9999',
-  ])
 })
 
 const LIVE = `${HOME}/tappy-tokens/live`
@@ -1171,7 +1168,7 @@ test('平常的版本看得到 token：首頁、這個對話、本週，四種�
   expect((await art()).filter(one => one.includes('animation:n ') || one.includes('animation:u0'))).toEqual(
     drawn.filter(one => one.includes('animation:n ') || one.includes('animation:u0')),
   )
-  expect((await art()).some(one => one.includes('animation:b 1920ms'))).toBe(true)
+  expect((await art()).some(one => one.includes('animation:f 2400ms'))).toBe(true)
   // 內容變了就直接換成靜止的，不重播。
   world.week = 9
   await ask($, world, '第三件事', 5_000_000, 't3')
@@ -1546,22 +1543,22 @@ test('對話太長：做完事提醒一次，按一下就整理；在跑的時�
 })
 
 test('首頁的圖都在 app 收得下的大小內', () => {
-  for (const scene of ['busy', 'wait', 'cheer', 'calm', 'nap'] as const) {
-    const rooms = [cockpit(scene), ...(['day', 'dusk', 'night'] as const).map(phase => office(scene, phase))]
+  const rooms = [saucer(), kitchen(), ...(['day', 'dusk', 'night'] as const).map(office)]
+  // 後面的房間完全不動：動了整張就要重畫，很耗電，看久了也會暈。
+  for (const art of rooms) expect(/animation|@keyframes|<animate/.test(art.replace(/base64,[^"]+/g, ''))).toBe(false)
 
-    for (const art of [...rooms, pilot(scene), typist(scene)]) {
+  for (const scene of ['busy', 'wait', 'cheer', 'calm', 'nap'] as const) {
+    for (const art of [...rooms, pilot(scene), cook(scene), typist(scene)]) {
       const words = art.replace(/base64,[^"]+/g, '')
       expect(art.length).toBeLessThan(131_072)
       expect(/NaN|undefined/.test(words)).toBe(false)
+      // 螢幕和畫面上只用符號，不放文字。
+      expect(words).not.toContain('<text')
       // 每個用到的動畫都要有定義，不然畫面會停著不動。
       const named = [...words.matchAll(/animation:(\w+) /g)].map(found => found[1])
       expect(named.filter(name => !words.includes(`@keyframes ${name}{`))).toEqual([])
-    }
-
-    // 窗外和螢幕的內容要墊在房間後面，前面的東西才擋得住它；只有辦公室主機櫃的燈是貼在櫃子上。
-    for (const [i, art] of rooms.entries()) {
-      const inFront = art.slice(art.lastIndexOf('<image width="600"')).match(/<g transform="matrix/g)?.length ?? 0
-      expect(inFront).toBe(i === 0 ? 0 : 1)
+      // 只准一格一格換；連續的動畫會讓整張圖一秒重畫 60 次。
+      expect([...words.matchAll(/animation:[^;}]+/g)].filter(found => !found[0].includes('step-end'))).toEqual([])
     }
   }
 
@@ -1758,9 +1755,6 @@ test('英文的數字、時間和存成中文的短詞', () => {
     expect([...notes, '寫回答', '開始前的了解', '小幫手', '（自動執行）'].filter(note => HAN.test(stored(note)))).toEqual([])
     expect(storedTitle('排程：daily report')).toBe('Scheduled: daily report')
     expect(storedTitle('my own words')).toBe('my own words')
-    expect(cockpit('wait')).toContain('>turn<')
-    expect(cockpit('cheer')).toContain('>Done<')
-    expect(office('wait', 'day')).toContain('Your turn')
   } finally {
     speak('zh')
   }

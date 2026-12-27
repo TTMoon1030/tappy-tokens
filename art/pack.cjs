@@ -1,25 +1,26 @@
-// 把 render.py、saucer/film.py、office.py 拍好的 PNG 壓成 AVIF 長條（同樣大小比 WebP 清楚很多，長寬都能放大一倍），寫成小工具能讀的檔案。
-// 用法：node pack.cjs <PNG 資料夾> <輸出資料夾> [node_modules 位置] [只做哪幾段，例如 ship（駕駛艙）、desk（操控飛碟的踢踢）、office（辦公室）或 idle,think]
+// 把 render.py 和每個環境（office.py、saucer.py、kitchen.py）拍好的 PNG 壓成 AVIF 長條（同樣大小比 WebP 清楚很多，長寬都能放大一倍），寫成小工具能讀的檔案。
+// 用法：node pack.cjs <PNG 資料夾> <輸出資料夾> [node_modules 位置] [只做哪幾段，例如 saucer,kitchen 或 idle,think]
 const fs = require('node:fs'); const path = require('node:path')
 const [shots, out] = process.argv.slice(2); const sharp = require(path.join(process.argv[4] ?? path.join(__dirname, 'node_modules'), 'sharp'))
 const only = process.argv[5]?.split(','); const wanted = name => only === undefined || only.includes(name)
 const all = fs.readdirSync(shots); const framesOf = name => all.filter(f => f.startsWith(`${name}-`) && f.endsWith('.png')).sort().map(f => path.join(shots, f))
 const BLINK = [4200, ...Array(13).fill(52)]
-// 每段的格數在 render.py 的 MOODS 和 saucer/film.py 的 CLIPS；這裡是一格幾毫秒，乘起來就是一輪多久。
+// 每段的格數在 render.py 的 MOODS；這裡是一格幾毫秒，乘起來就是一輪多久。
 const MOODS = { idle: { ms: BLINK }, tired: { ms: 96, still: 7 }, think: { ms: 62, still: 6 }, type: { ms: 40, still: 15, sharp: 288 }, read: { ms: 62, still: 4 }, team: { ms: 52, still: 6 }, wait: { ms: 46, still: 3 }, done: { ms: 43, loops: 3 }, oops: { ms: 58, still: 8 }, sleep: { ms: 1000 } }
-// count 是該有幾格；少一格，後面的身體和手就會全部錯開。
-const DESK = { busy: { ms: 40, still: 22, count: 48 }, wait: { ms: 66, still: 2, count: 16 }, calm: { ms: BLINK, count: 14 }, nap: { ms: 1000, count: 1 }, cheer: { ms: 48, loops: 3, still: 8, count: 16 } }
-// 辦公室：格數和時間跟 office.py 的 CLIPS 一致。
-const OFFICE = { busy: { ms: 40, still: 15, count: 36 }, wait: { ms: 66, still: 2, count: 16 }, calm: { ms: BLINK, count: 14 }, nap: { ms: 1000, count: 1 }, cheer: { ms: 48, loops: 3, still: 8, count: 16 } }
-// 駕駛艙裡主角那一格的像素；畫面上佔 280×214，存兩倍。
+// 每個環境的每一段：count 是該有幾格，少一格，後面的身體和手就會全部錯開。busy 的格數和哪幾格身體不動，由 Python 那邊的 YAW 決定，跟著 json 一起過來。
+const CLIPS = { wait: { ms: 66, still: 2, count: 16 }, calm: { ms: BLINK, count: 14 }, nap: { ms: 1000, count: 1 }, cheer: { ms: 48, loops: 3, still: 8, count: 16 } }
+// 環境：忙碌時一格幾毫秒、減少動態時停在哪一格、螢幕的平面大小（跟 hooks/office.ts 的 GLASS 一致）、背景是不是透明的（辦公室的牆和地板跟著天色變，所以另外畫）。
+const PLACES = {
+  office: { ms: 40, still: 15, glass: { wide_left: [200, 103], wide_right: [200, 103], tablet: [96, 69], phone: [42, 76], rack: [66, 140] }, isClear: true },
+  saucer: { ms: 50, still: 1, room: 121_000 },
+  kitchen: { ms: 50, still: 1, room: 121_500 },
+}
+// 環境裡主角那一格的像素；畫面上佔 280×214，存兩倍。
 const CELL = { width: 560, height: 428 }
-// 小工具一張圖最多 131,072 個字，扣掉動態的部分（星空、螢幕內容）剩這麼多。
-const ROOM = { ship: 95_000, pilot: 122_000 }
+// 小工具一張圖最多 131,072 個字，扣掉即時畫的部分剩這麼多。
+const ROOM = { back: 122_000, front: 115_000 }
 // 單人的每一格：畫面上最大 144，存這麼大放到 Retina 螢幕也夠。
 const SHARP = 320
-// 每面螢幕的平面大小，跟 hooks/saucer.ts、hooks/office.ts 的 GLASS 一致。
-const GLASS = { left: [200, 124], right: [200, 124], scope: [80, 80] }
-const OFFICE_GLASS = { wide_left: [200, 103], wide_right: [200, 103], tablet: [96, 69], phone: [42, 76], rack: [66, 140] }
 const HEAD = '// 由 art/render.py 和 art/pack.cjs 產生，不要手改。\n'
 const r = n => Number(n.toFixed(3)); const kb = s => `${(s.length / 1024).toFixed(0)}KB`
 // 地上的影子到邊緣要慢慢淡掉，不然會看到一條切線。
@@ -69,11 +70,6 @@ const shadow = async (png, w, h, k) => {
   return (await sharp(out, { raw: { width: W, height: H, channels: 4 } }).avif({ quality: 80, effort: 7 }).toBuffer()).toString('base64')
 }
 // 操作面板的時候身體不動，只有手（和油門）在動：不動的部分存一張，每格只留不一樣的地方，省下來的空間拿去提高畫質。
-const range = (from, to) => Array.from({ length: to - from }, (_, i) => from + i)
-// 跟 saucer/film.py 的 FRONT、LEFT、RIGHT 一致，但不含最後一格：那一格頭已經開始轉了。
-const HOLDS = { front: range(0, 11), left: range(18, 27), right: range(35, 42) }
-// 跟 render.py 的 YAW 一致：身體和頭都不動的格子。
-const OFFICE_HOLDS = { front: range(0, 6), left: range(13, 18), right: range(26, 31) }
 // 一組格子裡大家都一樣的部分：每一點取中間值，手偶爾經過的地方就會被別格蓋掉；透明度取最小的，才不會有哪一格擦不掉。
 const common = async (pngs, w, h) => {
   const all = await Promise.all(pngs.map(png => sharp(png).ensureAlpha().raw().toBuffer())); const out = Buffer.alloc(w * h * 4); const half = Math.floor(all.length / 2)
@@ -85,7 +81,33 @@ const common = async (pngs, w, h) => {
   }
   return sharp(out, { raw: { width: w, height: h, channels: 4 } }).png().toBuffer()
 }
-const armsOnly = async (full, body, w, h) => {
+// 轉身的時候整個人都在動，但桌上的東西（鍋子、刀、湯匙）沒動：六成以上的格子都一樣的地方才算，其他留空。
+// 他自己的珊瑚色也不算：頭的中間每一格都差不多，拆開來反而多出一堆破碎的邊，更佔空間。
+const isHim = ([red, green, blue]) => red > 215 && red - green > 7 && green >= blue && green - blue < 55
+const resting = async (pngs, w, h) => {
+  const all = await Promise.all(pngs.map(png => sharp(png).ensureAlpha().raw().toBuffer())); const out = Buffer.alloc(w * h * 4); const half = Math.floor(all.length / 2)
+  // 從頭的中間往外找，連在一起的珊瑚色就是他；磨菇和刀面顏色也像，但沒有連著。
+  const mid = Buffer.alloc(w * h * 4), him = new Uint8Array(w * h), next = [Math.round(h * 0.3) * w + Math.round(w / 2)]
+  for (let p = 0; p < mid.length; p += 4) [...all].sort((a, b) => a[p] + a[p + 1] + a[p + 2] + a[p + 3] - b[p] - b[p + 1] - b[p + 2] - b[p + 3])[half].copy(mid, p, p, p + 4)
+  // 四周都是他的顏色才往外走，不會順著零星的雜點跑到旁邊的東西上；走完再往外補幾點，蓋住邊緣。
+  const same = Uint8Array.from({ length: w * h }, (_, i) => (mid[i * 4 + 3] > 0 && isHim(mid.subarray(i * 4, i * 4 + 3)) ? 255 : 0))
+  const near = async (one, k, least) => { const soft = await sharp(Buffer.from(one), { raw: { width: w, height: h, channels: 1 } }).blur(k).extractChannel(0).raw().toBuffer(); return Uint8Array.from(soft, v => (v > least ? 255 : 0)) }
+  const inside = await near(same, 2, 235)
+  while (next.length > 0) { const i = next.pop(); if (him[i] || !inside[i]) continue; him[i] = 255; if (i % w > 0) next.push(i - 1); if (i % w < w - 1) next.push(i + 1); if (i >= w) next.push(i - w); if (i < w * (h - 1)) next.push(i + w) }
+  const his = await near(him, 3, 12)
+  const lowest = i => Math.min(...all.map(one => one[i * 4 + 3]))
+  const keep = Uint8Array.from({ length: w * h }, (_, i) => {
+    const p = i * 4; if (mid[p + 3] === 0 || his[i]) return 0
+    const alike = all.filter(one => [0, 1, 2, 3].every(c => Math.abs(one[p + c] - mid[p + c]) < 36)).length
+    // 疊在底下的東西，任何一格都不能比它更透明，不然會擦不掉。
+    return alike < all.length * 0.6 || lowest(i) < mid[p + 3] - 36 ? 0 : 255
+  })
+  // 零星的小洞補起來，零星的小點拿掉；不然畫面上會看到雜點。
+  const tidy = await near(keep, 1.6, 120)
+  for (let i = 0; i < w * h; i++) if (tidy[i] && !his[i] && mid[i * 4 + 3] > 0) { mid.copy(out, i * 4, i * 4, i * 4 + 3); out[i * 4 + 3] = lowest(i) }
+  return sharp(out, { raw: { width: w, height: h, channels: 4 } }).png().toBuffer()
+}
+const armsOnly = async (full, body, w, h, least = 3) => {
   const [a, b] = await Promise.all([full, body].map(png => sharp(png).ensureAlpha().raw().toBuffer())); const out = Buffer.alloc(w * h * 4)
   // 差異先抹勻再判斷，算圖的細小雜訊才不會被當成手；抹得夠開，手裡面也不會有破洞，邊緣平整才壓得小。
   const gap = Buffer.from(Uint8Array.from({ length: w * h }, (_, i) => Math.min(255, Math.max(...[0, 1, 2].map(c => Math.abs(a[i * 4 + c] * a[i * 4 + 3] - b[i * 4 + c] * b[i * 4 + 3]) / 255), Math.abs(a[i * 4 + 3] - b[i * 4 + 3])) * 4)))
@@ -93,17 +115,17 @@ const armsOnly = async (full, body, w, h) => {
   for (let i = 0; i < w * h; i++) {
     const p = i * 4, A = a[p + 3] / 255, B = b[p + 3] / 255
     // 疊回身體上要剛好等於原圖：不透明的身體上用遮罩，其他地方照透明度反推。
-    const mask = Math.min(1, Math.max(0, (soft[i] / 4 - 3) / 3)); const alpha = Math.min(1, Math.max(B > 0.98 ? mask : 0, B < 1 ? 1 - (1 - A) / (1 - B) : 0))
-    if (alpha < 0.02) continue
+    const mask = Math.min(1, Math.max(0, (soft[i] / 4 - least) / 3)); const alpha = Math.min(1, Math.max(B > 0.98 ? mask : 0, B < 1 ? 1 - (1 - A) / (1 - B) : 0))
+    // 差一點點的是算圖的雜訊；半透明的邊緣會把它放大成一圈毛邊，所以不算。
+    if (alpha < 0.02 || soft[i] < least * 5) continue
     for (let c = 0; c < 3; c++) out[p + c] = Math.max(0, Math.min(255, (a[p + c] * A - (1 - alpha) * b[p + c] * B) / alpha))
     out[p + 3] = Math.round(alpha * 255)
   }
   return sharp(out, { raw: { width: w, height: h, channels: 4 } }).png().toBuffer()
 }
 // 放得進去的最高畫質；二分搜尋，不用一級一級試。
-const fit = async (image, quality, limit, name, isMoving = false) => {
-  // 會動的看不出色彩細節，色彩存一半的解析度，空間拿去換清晰度。
-  const encode = async q => (await image().avif({ quality: q, ...(isMoving ? { effort: 7, chromaSubsampling: '4:2:0' } : { effort: 5 }) }).toBuffer()).toString('base64')
+const fit = async (image, quality, limit, name) => {
+  const encode = async q => (await image().avif({ quality: q, effort: 5 }).toBuffer()).toString('base64')
   let low = 16, high = quality, best = { image: await encode(high), q: high }
   if (best.image.length <= limit) return best
   best = undefined
@@ -111,14 +133,8 @@ const fit = async (image, quality, limit, name, isMoving = false) => {
   if (best === undefined) throw new Error(`${name}：畫質降到 16 還是超過 ${limit} 字`)
   return best
 }
-// 能量球是玻璃，去背的時候會留下一點影子在最右邊；踢踢和他的手不會到那裡，直接清掉。
-const trim = async f => {
-  const { data, info: { width: w, height: h } } = await sharp(f).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
-  for (let y = 0; y < h; y++) data.fill(0, (y * w + Math.round(w * 0.93)) * 4, (y + 1) * w * 4)
-  return sharp(data, { raw: { width: w, height: h, channels: 4 } }).png().toBuffer()
-}
-const strip = async (files, w, h, quality, limit, { soft = false, isShip = false, holds = [] } = {}) => {
-  const read = async f => { let one = sharp(isShip ? await trim(f) : f); return calm(await fade(await one.resize(w, h, { kernel: 'lanczos3', fit: 'fill' }).png().toBuffer(), w, h, soft), soft ? 8 : 60) }
+const strip = async (files, w, h, quality, limit, { soft = false, holds = [] } = {}) => {
+  const read = async f => { const one = sharp(f); return calm(await fade(await one.resize(w, h, { kernel: 'lanczos3', fit: 'fill' }).png().toBuffer(), w, h, soft), soft ? 8 : 60) }
   const heldBy = i => holds.findIndex(frames => frames.includes(i))
   // 一列放不下就換列；一張圖最寬 16,384 點。
   const sheet = async (cells, k = 1) => {
@@ -133,17 +149,23 @@ const strip = async (files, w, h, quality, limit, { soft = false, isShip = false
   const full = await Promise.all(files.map(read))
   if (holds.length === 0) { const { columns, image } = await sheet(full); return { ...await fit(image, quality, limit, files[0]), more: { columns } } }
   const still = await Promise.all(holds.map(frames => common(frames.map(i => full[i]), w, h)))
-  const cells = await Promise.all(full.map((one, i) => (heldBy(i) < 0 ? one : armsOnly(one, still[heldBy(i)], w, h))))
+  still.push(await resting(full.filter((_, i) => heldBy(i) < 0), w, h))
+  const cells = await Promise.all(full.map((one, i) => armsOnly(one, still[heldBy(i) < 0 ? holds.length : heldBy(i)], w, h, heldBy(i) < 0 ? 9 : 3)))
   // 分三張存。不動的身體看得最久，畫質最高；手小一點；轉身那幾格本來就有動態模糊，最小。
   const turns = cells.filter((_, i) => heldBy(i) < 0), arms = cells.filter((_, i) => heldBy(i) >= 0)
-  const steady = await fit((await sheet(still)).image, 72, Math.round(limit * 0.22), '身體'); const rest = limit - steady.image.length
-  const [turnSheet, armSheet] = await Promise.all([sheet(turns, 0.65), sheet(arms, 0.8)])
-  // 兩張用同樣的畫質；先照一張算，再把剩下的給另一張。
-  const turn = await fit(turnSheet.image, 60, Math.round(rest * 0.5), '轉身', true); const arm = await fit(armSheet.image, 60, rest - turn.image.length, '手', true)
+  const steady = await fit((await sheet(still)).image, 72, Math.round(limit * 0.24), '身體'); const rest = limit - steady.image.length
+  // 會動的看不出色彩細節，色彩存一半的解析度，空間拿去換清晰度。轉身和手用同樣的畫質，加起來剛好放得下。手上的東西多（甩鍋、菜在飛）畫質會太低，就把手縮小一點再試：糊一點比一格一格的雜塊好看。
+  const turnSheet = await sheet(turns, 0.58); let armSheet, turn, arm
+  for (const k of [0.8, 0.7, 0.6]) {
+    armSheet = await sheet(arms, k); turn = undefined; const encode = async (one, q) => (await one.image().avif({ quality: q, effort: 7, chromaSubsampling: '4:2:0' }).toBuffer()).toString('base64')
+    for (let low = 16, high = 60; low <= high;) { const q = Math.floor((low + high) / 2); const [x, y] = await Promise.all([encode(turnSheet, q), encode(armSheet, q)]); if (x.length + y.length <= rest) { turn = { image: x, q }; arm = { image: y, q: `${q}×${k}` }; low = q + 1 } else high = q - 1 }
+    if (turn?.q >= 26) break
+  }
+  if (turn === undefined) throw new Error(`${files[0]}：畫質降到 16 還是超過 ${limit} 字`)
   let t = 0, a = 0
-  return { image: turn.image, q: `${turn.q}（身體 q${steady.q}、手 q${arm.q}）`, more: { columns: turnSheet.columns, frame: files.map((_, i) => (heldBy(i) < 0 ? t++ : a++)), body: files.map((_, i) => heldBy(i)), arms: { columns: armSheet.columns, count: arms.length, image: arm.image }, bodies: steady.image } }
+  return { image: turn.image, q: `${turn.q}（身體 q${steady.q}、手 q${arm.q}）`, more: { columns: turnSheet.columns, frame: files.map((_, i) => (heldBy(i) < 0 ? t++ : a++)), body: files.map((_, i) => heldBy(i)), rest: holds.length, arms: { columns: armSheet.columns, count: arms.length, image: arm.image }, bodies: steady.image } }
 }
-// 肚子上的數字放大一點，縮到 128 像素還看得到。
+// 肚子上的電池放大一點，縮到 128 像素還看得到。
 const wider = ([o, x, y], k = 0.16) => [[o[0] - (x[0] - o[0]) * k - (y[0] - o[0]) * k, o[1] - (x[1] - o[1]) * k - (y[1] - o[1]) * k], [x[0] + (x[0] - o[0]) * k - (y[0] - o[0]) * k, x[1] + (x[1] - o[1]) * k - (y[1] - o[1]) * k], [y[0] - (x[0] - o[0]) * k + (y[0] - o[0]) * k, y[1] - (x[1] - o[1]) * k + (y[1] - o[1]) * k]]
 // 把平面的內容貼到每面螢幕上的矩陣。鏡頭有透視，四個角不會剛好是平行四邊形：取兩邊的平均，差的那一點由螢幕的框蓋住。
 const onScreens = (seen, sizes) => {
@@ -164,31 +186,27 @@ const timing = ({ ms, still = 0, loops = 0 }, n) => ({ still, loops, ms: Array.i
     body += `\nexport const big: Reel = {\n  ...${JSON.stringify({ size, ...timing(clip, files.length), belly: matrix })},\n  image: '${made.image}',\n}\n`; said.push(`${kb(made.image)} q${made.q}`)
     write(kind, body); return `${kind}: ${said.join(', ')}`
   }))
-  if (wanted('ship')) {
-  // 駕駛艙只有一張，窗外和螢幕是透明的洞，存三倍解析度。
-  const png = name => () => sharp(path.join(shots, name))
-  const { screens: seen, presses } = JSON.parse(fs.readFileSync(path.join(shots, 'set.json')))
-  const [set, planet, moon] = await Promise.all([fit(png('set.png'), 80, ROOM.ship, 'set'), fit(() => png('planet.png')().resize(540), 62, 12_000, 'planet'), fit(() => png('moon.png')().resize(128), 60, 3_000, 'moon')])
-  const screens = onScreens(seen, GLASS)
-  const spots = Object.fromEntries(Object.entries(presses).map(([name, all]) => [name, all.map(one => one.map(n => Math.round(n)))]))
-  write('ship', `/** 飛碟駕駛艙，沒有人；窗外和螢幕是透明的。 */\nexport const set = '${set.image}'\n\n/** 窗外的行星和衛星。 */\nexport const planet = '${planet.image}'\nexport const moon = '${moon.image}'\n\n/** 把平面的內容貼到每面螢幕上的矩陣。 */\nexport const screens = ${JSON.stringify(screens)}\n\n/** 手按下去的地方，畫面上的點。 */\nexport const presses = ${JSON.stringify(spots)} as const\n`)
-  report.push(`ship ${kb(set.image)} q${set.q}, planet ${kb(planet.image)} q${planet.q}, moon ${kb(moon.image)} q${moon.q}`)
-  }
-  // 踢踢在某個環境裡的每一段。
-  const reelsOf = async (prefix, clips, holds, isShip) => (await Promise.all(Object.entries(clips).map(async ([kind, clip]) => {
-    const files = framesOf(`${prefix}-${kind}`); if (files.length !== clip.count) throw new Error(`${prefix}-${kind} 有 ${files.length} 格，應該是 ${clip.count} 格`)
-    const { image, q, more } = await strip(files, CELL.width, CELL.height, 70, ROOM.pilot, { isShip, holds: kind === 'busy' ? Object.values(holds) : [] })
-    report.push(`${prefix} ${kind}: ${kb(image)} q${q}`)
-    return `\nexport const ${kind}: Strip = {\n  ...${JSON.stringify({ width: 280, height: 214, ...timing(clip, files.length), ...more })},\n  image: '${image}',\n}\n`
-  }))).join('')
-  if (wanted('desk')) write('desk', `import type { Strip } from '../stage'\n${await reelsOf('desk', DESK, HOLDS, true)}`)
-  if (wanted('office')) {
-    // 辦公室的影子又大又模糊：另外存成很小的一張，放大後照樣平滑；家具那張就不用帶影子。
-    const room = await sharp(path.join(shots, 'office.png')).ensureAlpha().png().toBuffer(); const { width, height } = await sharp(room).metadata()
-    const clean = await calm(room, 300); const set = await fit(() => sharp(clean), 80, ROOM.ship, 'office')
-    const shade = await shadow(room, width, height, 15); const seen = JSON.parse(fs.readFileSync(path.join(shots, 'office.json')))
-    report.push(`office ${kb(set.image)} q${set.q}, shade ${kb(shade)}`)
-    write('office', `import type { Strip } from '../stage'\n\n/** 沒有人的辦公室；牆、地板和螢幕是透明的。 */\nexport const set = '${set.image}'\n\n/** 房間的影子，很小一張，放大來用。 */\nexport const shade = '${shade}'\n\n/** 把平面的內容貼到每面螢幕上的矩陣。 */\nexport const screens = ${JSON.stringify(onScreens(seen, OFFICE_GLASS))}\n${await reelsOf('office', OFFICE, OFFICE_HOLDS, false)}`)
+  for (const [place, { ms, still, glass, isClear, room: front = ROOM.front }] of Object.entries(PLACES).filter(([place]) => wanted(place))) {
+    const { yaw, steady, ...spots } = JSON.parse(fs.readFileSync(path.join(shots, `${place}.json`))); const photo = path.join(shots, `${place}.png`); let body = "import type { Strip } from '../stage'\n"
+    const put = (name, note, value) => { body += `\n/** ${note} */\nexport const ${name} = ${value}\n` }
+    if (isClear) {
+      // 影子又大又模糊：另外存成很小的一張，放大後照樣平滑；家具那張就不用帶影子。
+      const room = await sharp(photo).ensureAlpha().png().toBuffer(); const { width, height } = await sharp(room).metadata()
+      const clean = await calm(room, 300); const set = await fit(() => sharp(clean), 80, ROOM.back, place); const shade = await shadow(room, width, height, 15)
+      put('set', '沒有人的房間；牆和地板是透明的。', `'${set.image}'`); put('shade', '房間的影子，很小一張，放大來用。', `'${shade}'`); report.push(`${place} 背景 ${kb(set.image)} q${set.q}`)
+    } else {
+      const set = await fit(() => sharp(photo).removeAlpha(), 84, ROOM.back, place); put('set', '沒有人的背景。', `'${set.image}'`); report.push(`${place} 背景 ${kb(set.image)} q${set.q}`)
+    }
+    const { screens = {}, points } = Object.entries(spots).reduce((all, [name, spot]) => { if (glass?.[name]) all.screens[name] = spot; else all.points[name] = spot.map(one => one.map(n => Number(n.toFixed(1)))); return all }, { screens: {}, points: {} })
+    if (glass) put('screens', '把平面的內容貼到每面螢幕上的矩陣。', JSON.stringify(onScreens(screens, glass)))
+    put('spots', '會變的東西畫在畫面上的哪裡，見 art/ 裡這個環境的 places()。', `${JSON.stringify(points)} as const`)
+    const reels = await Promise.all(Object.entries({ busy: { ms, still, count: yaw.length }, ...CLIPS }).map(async ([kind, clip]) => {
+      const files = framesOf(`${place}-${kind}`); if (files.length !== clip.count) throw new Error(`${place}-${kind} 有 ${files.length} 格，應該是 ${clip.count} 格`)
+      const { image, q, more } = await strip(files, CELL.width, CELL.height, 70, front, { holds: kind === 'busy' ? steady : [] })
+      report.push(`${place} ${kind}: ${kb(image)} q${q}`)
+      return `\nexport const ${kind}: Strip = {\n  ...${JSON.stringify({ width: 280, height: 214, ...timing(clip, files.length), ...more })},\n  image: '${image}',\n}\n`
+    }))
+    write(place, body + reels.join(''))
   }
   if (wanted('coffee')) {
   const coffee = await strip(framesOf('coffee'), 202, 280, 62, 60_000); write('coffee', `/** 十一格：從空杯到全滿。 */\nexport const coffee = '${coffee.image}'\n`)

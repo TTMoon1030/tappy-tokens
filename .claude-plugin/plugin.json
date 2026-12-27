@@ -1,6 +1,6 @@
 {
   "name": "tappy-tokens",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "踢踢 Tappy Tokens：看得到 Claude Code 把 token 用在哪的小機器人。每件事用了多少 token、換算多少錢、本週額度還剩多少。A robot that shows where your Claude Code tokens go (English and Traditional Chinese).",
   "author": {
     "name": "TTMoon1030",

@@ -134,7 +134,7 @@ export type Learned = { plan: PlanId; allowance: number; percent: number; resets
 export type Lang = 'zh' | 'en'
 
 /** 踢踢待在哪個環境，見 hooks/places.ts。 */
-export type Place = 'saucer' | 'office'
+export type Place = 'saucer' | 'kitchen' | 'office'
 
 export type Look = {
   lang: Lang
