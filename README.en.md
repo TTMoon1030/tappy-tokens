@@ -57,7 +57,7 @@ It shows how many tokens each task uses and what that costs.
    - If I say no or don't answer: skip it and don't ask again.
 
 3. Then tell me how to start: open a new chat, click the little robot above the
-   prompt box or type Call TT, and pick my language and Claude plan.
+   prompt box or type /tt, and pick my language and Claude plan.
 ```
 
 ### By hand
@@ -74,7 +74,7 @@ claude plugin install tappy-tokens@tappy-tokens
 
 **2. Start a new conversation.** Tappy sits above the prompt box.
 
-**3. Click it**, or type `Call TT` in the prompt box (`/tappy` works too, and neither uses tokens). The first time, pick your language and your plan (Pro, Max, Ultra, or API for pay-per-token) so the amounts are right. You can change both later in Settings.
+**3. Click it**, or type `/tt` in the prompt box (`Call TT` works too, and neither uses tokens). The first time, pick your language and your plan (Pro, Max, Ultra, or API for pay-per-token) so the amounts are right. You can change both later in Settings.
 
 <details>
 <summary>Other ways to install, update, uninstall</summary>

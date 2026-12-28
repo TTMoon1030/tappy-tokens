@@ -44,7 +44,7 @@ To see the four kinds of tokens, unit prices, the exchange rate and the conversi
 
 The layout follows Apple's design principles: the most important number is the largest, details appear only when you open them, and color is used only for data. Keep to this direction when changing the layout.
 
-You can type `Call TT` or `/tappy` in the prompt box at any time to open and refresh the panel. If it is already open, it closes and opens again. `Call TT` only counts when it is the whole message (any capitalization or spacing); inside a longer message it goes to Claude as usual. Tappy stops the message before it reaches the model, so it uses no tokens. The same words sent by another chat, a schedule or a plugin don't count.
+You can type `/tt` (or `/tappy`, or `Call TT`) in the prompt box at any time to open and refresh the panel. If it is already open, it closes and opens again. `Call TT` only counts when it is the whole message (any capitalization or spacing); inside a longer message it goes to Claude as usual. Tappy stops the message before it reaches the model, so it uses no tokens. The same words sent by another chat, a schedule or a plugin don't count. The desktop app shows a stopped message in a red box as a prompt blocked by a hook; that isn't an error. `/tt` is a regular command, so nothing is blocked.
 
 ## This week's pace
 

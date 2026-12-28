@@ -366,7 +366,7 @@ export const register: Register = on => {
     await restoreLook($)
     await $.command.register({
       name: 'tappy-tokens',
-      aliases: ['tappy'],
+      aliases: ['tt', 'tappy', 'taxi', 'tally'],
       description: say('打開踢踢 Tappy Tokens：每次任務用了多少 token、換算多少錢', 'Open Tappy Tokens: tokens and cost of every task'),
     })
     // 上次補算到一半就重新載入的話，進度不會再動了。

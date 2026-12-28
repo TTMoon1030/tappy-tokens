@@ -771,7 +771,7 @@ test('可以藏起輸入框上方的按鈕；下指令打開面板，回覆的�
   const ui = await $.ui.mount({ ...pane(), surface: 'desktop' })
   await ui.press({ key: 'tab-settings' })
   await ui.press({ key: 'seat-off' })
-  expect(await ui.find({ type: 'Text', text: /輸入 Call TT 或 \/tappy/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /輸入 \/tt 或 Call TT/ })).toBeDefined()
   await ui.unmount()
   const button = await $.ui.mount({ ...band, surface: 'desktop' })
   expect(await button.find({ key: 'toggle' })).toBeUndefined()
@@ -978,11 +978,11 @@ test('打 Call TT：打開並重新整理面板，不送給 Claude；夾在別�
 })
 
 test('口令只認整句話，也只認使用者自己送出的', () => {
-  for (const text of ['Call TT', 'call tt', 'CALLTT', 'call-tt', 'Ｃａｌｌ　ＴＴ', 'Call TT。\n']) {
+  for (const text of ['Call TT', 'call tt', 'CALLTT', 'call-tt', 'Ｃａｌｌ　ＴＴ', '／tt', '／ＴＴ', 'Call TT。\n']) {
     expect(isCall(text)).toBe(true)
   }
 
-  for (const text of ['', 'call', 'tt', 'call ttt', 'please call tt', 'call tt now', '/call tt']) {
+  for (const text of ['', 'call', 'tt', 'call ttt', 'please call tt', 'call tt now', '/tt 是什麼', '/ttt', '/call tt']) {
     expect(isCall(text)).toBe(false)
   }
 

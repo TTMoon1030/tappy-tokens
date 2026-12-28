@@ -711,7 +711,7 @@ const settingsTab = (ui: Ui, scene: Scene) => {
                 '可以拖到聊天區的角落或側邊欄；展開它就是這個面板。',
                 'Drag it to a corner of the chat or to the sidebar. Expand it to see this panel.',
               )
-            : say('隨時輸入 Call TT 或 /tappy 打開並重新整理面板，不花 token。', 'Type Call TT or /tappy any time to open and refresh this panel. It uses no tokens.')}
+            : say('隨時輸入 /tt 或 Call TT 打開並重新整理面板，不花 token。', 'Type /tt or Call TT any time to open and refresh this panel. It uses no tokens.')}
         </Text>
       </Box>
       {look.seat !== 'off' && scene.Svg !== undefined && (

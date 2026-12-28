@@ -1252,10 +1252,10 @@ const setupTab = (ui: Ui, scene: Scene) => {
       )}
       {section(
         say('叫踢踢出來', 'Call Tappy'),
-        <Text weight="bold">Call TT</Text>,
+        <Text weight="bold">/tt</Text>,
         say(
-          '在輸入框打這句話，按 Enter，面板就會打開並重新整理。不會送給 Claude，不花 token。輸入 /tappy 也可以。',
-          'Type this in the prompt box and press Enter to open and refresh this panel. It isn’t sent to Claude and uses no tokens. /tappy works too.',
+          '在輸入框打 /tt，按 Enter，面板就會打開並重新整理，不花 token。打 Call TT 也可以，但桌面版會用紅框顯示「Hook 已封鎖您的提示」，那是攔下來沒送給 Claude 的意思，不是出錯。',
+          'Type /tt in the prompt box and press Enter to open and refresh this panel. It uses no tokens. Call TT works too, but the desktop app shows it in a red box as a prompt blocked by a hook. That only means it wasn’t sent to Claude.',
         ),
       )}
       {look.seat !== 'off' && scene.Svg !== undefined && section(say('踢踢的大小', 'Tappy’s size'), sizePicker(ui, scene), sizeNote())}
